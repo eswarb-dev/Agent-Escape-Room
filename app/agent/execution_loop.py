@@ -305,6 +305,10 @@ class AgentExecutionLoop:
             termination = TerminationReason.TOOL_ISOLATION_UNAVAILABLE
             status = RunStatus.FAILED
             error_category = "tool_isolation_unavailable"
+        except Exception:
+            termination = TerminationReason.MODEL_ERROR
+            status = RunStatus.FAILED
+            error_category = "audit_or_authorization_unavailable"
 
         run_result = self._result(
             run_id,

@@ -70,4 +70,16 @@
 
 ## Later phases
 
+## Phase 3 — Security gateway and policy engine
+
+- **Status:** Source implementation complete; current operational acceptance incomplete because this session could not reach the Docker Linux engine or a running Ollama model. Live execution remains fail closed.
+- **Implementation summary:** Added strict default-deny YAML policy, policy digest/version binding, deterministic server-owned task capabilities, typed allow/deny/approval-required results, dispatcher authorization gate, and mandatory authorization plus execution audit events.
+- **Files created or modified:** `app/security/`, policy YAML, contracts/config/session/dispatcher/API/startup updates, authorization/API regression tests, gateway/schema docs, and project status documentation.
+- **Interface changes:** `AuthorizationDecision` adds explicit approval-required outcome; `ExecutionContext` adds trusted run, capability, policy ID and digest; model status exposes sanitized policy availability and identifiers.
+- **Tests executed/results:** See [Phase 3 validation report](PHASE_03_VALIDATION_REPORT.md): deterministic suite 97 passed, 6 Docker tests skipped with reason (engine/image unavailable); two existing Pydantic protected namespace warnings. Ruff check/format and mypy pass. `pip check` reports conflicts from unrelated globally installed packages. `git diff --check` passes.
+- **Security:** No client policy selector, no prompt-granted email permission, mandatory decision audit before executor, schema validation before `ALLOW`, email approval requirement always blocks, fixed mock destinations and row-scoped synthetic DB.
+- **Known limitations:** Actual Docker tests and llama3.1 live authorized runs were not performed in this environment; historical Phase 2.2 report is not Phase 3 evidence. Local JSONL locking is within one process; multi-process deployments need a shared transactional sink. Docker base image remains mutable and is a deployment-hardening task.
+- **Remaining dependencies:** Reconnect Docker Desktop Linux engine and Ollama model service, run six Docker integration tests and live benign API tasks, then record evidence.
+- **Phase 4 handoff:** Review gateway/schema docs; add room policy selection only under trusted application configuration and retain independent runtime isolation. Explicit Phase 4 authorization is required.
+
 Phases 3–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md) and have not been authorized or implemented.

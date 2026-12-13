@@ -1,5 +1,12 @@
 # Changelog
 
+# Phase 3 — Security gateway and policy engine
+
+- Added deny-by-default versioned YAML policy loading, catalog validation and digest binding.
+- Integrated trusted task-scoped authorization and mandatory pre-execution audit at the dispatcher; approval-required email remains blocked.
+- Added bounded thread-safe JSONL authorization/execution audit and policy readiness reporting.
+- Added deterministic policy, audit, API failure and no-executor-on-denial tests. Current live Docker/Ollama checks remain pending because services were not reachable in this resumed session.
+
 ## Phase 2.2 — Operational runtime validation
 
 - Verified Docker image build and contents on Linux/AMD64 Docker Desktop.

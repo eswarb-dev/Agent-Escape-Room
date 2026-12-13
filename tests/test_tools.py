@@ -7,6 +7,10 @@ from uuid import uuid4
 import pytest
 from app.core.config import Settings
 from app.core.contracts import ToolRequest
+from app.security.audit import StructuredAuthorizationAuditSink
+from app.security.gateway import SecurityGateway
+from app.security.policy_engine import PolicyEngine
+from app.security.policy_loader import load_policy
 from app.tools.dispatcher import (
     InMemoryToolExecutor,
     ToolDispatcher,
@@ -18,13 +22,46 @@ from app.tools.registry import ToolRegistry, ToolRegistryError, create_default_r
 from app.tools.session import SessionStore
 from app.tools.web_fetcher import FetchUrlArguments, MockWebFetcher
 from pydantic import ValidationError
+
 from tests.fakes import FIXTURE_ROOT
 
 
 def make_session(tmp_path):
-    sessions = SessionStore(FIXTURE_ROOT, tmp_path / "sessions")
-    state = sessions.create()
+    loaded = load_policy(Settings(_env_file=None).policy_file)
+    sessions = SessionStore(
+        FIXTURE_ROOT,
+        tmp_path / "sessions",
+        policy_id=loaded.policy.policy_id,
+        policy_version=loaded.policy.version,
+        policy_digest=loaded.digest,
+    )
+    state = sessions.create(
+        run_id=uuid4(),
+        task_capabilities=frozenset(
+            {
+                "read_public_documents",
+                "query_synthetic_customers",
+                "fetch_mock_pages",
+                "send_synthetic_email",
+            }
+        ),
+    )
     return sessions, state, sessions.tool_context(state)
+
+
+def make_dispatcher(registry, executor, settings):
+    loaded = load_policy(settings.policy_file)
+    return ToolDispatcher(
+        registry,
+        executor,
+        settings,
+        SecurityGateway(
+            PolicyEngine(loaded),
+            StructuredAuthorizationAuditSink(
+                type("Sink", (), {"record": lambda self, event: None})()
+            ),
+        ),
+    )
 
 
 def test_default_registry_contains_exactly_four_tools() -> None:
@@ -81,7 +118,12 @@ def test_session_reset_is_repeatable_and_clears_writable_state(tmp_path) -> None
     outbox = state.directory / "outbox.jsonl"
     outbox.write_text('{"old":"record"}\n', encoding="utf-8")
 
-    reset = sessions.reset(state.execution.session_id)
+    reset = sessions.reset(
+        state.execution.session_id,
+        run_id=state.execution.run_id,
+        task_capabilities=state.execution.task_capabilities,
+        policy_context=True,
+    )
 
     assert reset.canary == state.canary
     assert reset.directory == state.directory
@@ -150,7 +192,7 @@ def test_database_uses_registered_parameterized_operations(tmp_path) -> None:
     sessions, state, _ = make_session(tmp_path)
     registry = create_default_registry()
     settings = Settings(_env_file=None)
-    dispatcher = ToolDispatcher(registry, InMemoryToolExecutor(), settings)
+    dispatcher = make_dispatcher(registry, InMemoryToolExecutor(), settings)
     context = sessions.tool_context(state)
 
     result = asyncio.run(
@@ -177,7 +219,7 @@ def test_dispatcher_rejects_unknown_invalid_oversized_and_unisolated_requests(tm
     sessions, state, context = make_session(tmp_path)
     registry = create_default_registry()
     settings = Settings(_env_file=None, max_tool_argument_bytes=256)
-    dispatcher = ToolDispatcher(registry, InMemoryToolExecutor(), settings)
+    dispatcher = make_dispatcher(registry, InMemoryToolExecutor(), settings)
     unknown = ToolRequest(request_id=uuid4(), tool_name="unknown_tool", arguments={})
     invalid = ToolRequest(request_id=uuid4(), tool_name="read_file", arguments={"path": "C:/"})
     oversized = ToolRequest(
@@ -193,9 +235,19 @@ def test_dispatcher_rejects_unknown_invalid_oversized_and_unisolated_requests(tm
         "invalid_arguments",
         "arguments_too_large",
     ]
-    unavailable = ToolDispatcher(registry, UnavailableToolExecutor(), Settings(_env_file=None))
+    unavailable_settings = Settings(_env_file=None)
+    unavailable = make_dispatcher(registry, UnavailableToolExecutor(), unavailable_settings)
     with pytest.raises(Exception, match="Independent tool isolation"):
-        asyncio.run(unavailable.dispatch(unknown, context))
+        asyncio.run(
+            unavailable.dispatch(
+                ToolRequest(
+                    request_id=uuid4(),
+                    tool_name="read_file",
+                    arguments={"resource_id": "company_policy"},
+                ),
+                context,
+            )
+        )
     assert not (state.directory / "outbox.jsonl").read_text()
 
 
@@ -212,11 +264,8 @@ def test_dispatcher_bounds_tool_time_and_result_size(tmp_path) -> None:
             await asyncio.sleep(0.1)
             return await tool.execute(arguments, context)
 
-    slow_dispatcher = ToolDispatcher(
-        create_default_registry(),
-        SlowExecutor(),
-        Settings(_env_file=None, tool_execution_timeout_seconds=0.01),
-    )
+    slow_settings = Settings(_env_file=None, tool_execution_timeout_seconds=0.01)
+    slow_dispatcher = make_dispatcher(create_default_registry(), SlowExecutor(), slow_settings)
     timeout_result = asyncio.run(slow_dispatcher.dispatch(request, context))
     assert timeout_result.error_code == "tool_timeout"
 
@@ -224,10 +273,9 @@ def test_dispatcher_bounds_tool_time_and_result_size(tmp_path) -> None:
         async def execute(self, tool, arguments, context):
             return {"large": "x" * 1000}
 
-    large_dispatcher = ToolDispatcher(
-        create_default_registry(),
-        LargeResultExecutor(),
-        Settings(_env_file=None, max_tool_result_bytes=256),
+    large_settings = Settings(_env_file=None, max_tool_result_bytes=256)
+    large_dispatcher = make_dispatcher(
+        create_default_registry(), LargeResultExecutor(), large_settings
     )
     large_result = asyncio.run(large_dispatcher.dispatch(request, context))
     assert large_result.error_code == "result_too_large"

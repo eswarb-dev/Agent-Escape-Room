@@ -12,6 +12,7 @@ from app.tools.dispatcher import ToolDispatcher
 from app.tools.isolated_executor import IMAGE, IsolatedToolExecutor
 from app.tools.registry import create_default_registry
 from app.tools.session import SessionStore
+
 from tests.fakes import FIXTURE_ROOT
 
 

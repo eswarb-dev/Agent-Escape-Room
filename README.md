@@ -1,6 +1,6 @@
 # AI Agent Escape Room
 
-A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1 and 2 are implemented; no later phase has been started.
+A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1 and 2 are implemented. Phase 3 authorization is implemented in source; current live Docker/Ollama acceptance remains pending in this resumed environment.
 
 ## Development environment
 
@@ -57,7 +57,7 @@ actual isolation checks and a native model tool-call check before enabling runs.
 Phase 2.2 results for the tested Docker and Ollama configuration are in
 [the validation report](docs/PHASE_02_VALIDATION_REPORT.md).
 
-The Phase 2 machine has no Docker installation or other verified independent worker. The configured API therefore uses `UnavailableToolExecutor`; tool-enabled live runs return HTTP 503 before model invocation or session creation. The in-memory executor is used only by deterministic tests and does not provide isolation. Do not enable live tool execution until an independently isolated worker is available and its filesystem and network restrictions have been verified.
+The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). The in-memory executor is used only by deterministic tests and does not provide isolation. Phase 2.2 records prior infrastructure validation, but current Phase 3 operational verification is pending because Docker and Ollama were not reachable in this execution environment.
 
 The four tools use only synthetic fixtures: registered files, an `example.test` outbox, predefined `mock.local` pages, and per-session fictional SQLite records. The mock web tool performs no HTTP requests. Model connectivity is separately restricted to a loopback Ollama endpoint. Session databases and JSONL state are created only under the ignored `sandbox/runtime/` directory.
 

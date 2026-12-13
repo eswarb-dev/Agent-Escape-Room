@@ -45,6 +45,7 @@ class Settings(BaseSettings):
     session_state_dir: Path = PROJECT_ROOT / "sandbox" / "runtime"
     audit_log_dir: Path = PROJECT_ROOT / "logs"
     results_dir: Path = PROJECT_ROOT / "results"
+    policy_file: Path = PROJECT_ROOT / "config" / "policies" / "protected-development.yaml"
 
     @field_validator("api_host")
     @classmethod
@@ -93,7 +94,12 @@ class Settings(BaseSettings):
         return normalized
 
     @field_validator(
-        "sandbox_root_dir", "session_state_dir", "audit_log_dir", "results_dir", mode="before"
+        "sandbox_root_dir",
+        "session_state_dir",
+        "audit_log_dir",
+        "results_dir",
+        "policy_file",
+        mode="before",
     )
     @classmethod
     def expand_path(cls, value: object) -> Path:

@@ -7,6 +7,7 @@ from app.agent.ollama_adapter import OllamaModelAdapter
 from app.core.config import Settings
 from app.core.contracts import ModelResponse
 from app.main import create_app
+
 from tests.fakes import ScriptedModelAdapter, build_runtime
 
 
@@ -45,6 +46,9 @@ def test_models_status_reports_offline_without_sensitive_configuration(tmp_path)
         "worker_infrastructure_available": False,
         "worker_isolation_verified": False,
         "live_execution_ready": False,
+        "policy_available": True,
+        "policy_id": "protected-development",
+        "policy_version": "1.0.0",
         "reason": "configured_model_not_installed",
     }
     assert "qwen2.5:3b" not in response.text
@@ -69,6 +73,36 @@ def test_tools_catalog_lists_four_schemas_and_live_run_fails_closed(tmp_path) ->
     assert run.status_code == 503
     assert run.json()["error"]["code"] == "tool_isolation_unavailable"
     assert not (tmp_path / "sessions").exists()
+
+
+def test_missing_policy_keeps_production_api_unavailable(tmp_path) -> None:
+    settings = Settings(
+        _env_file=None,
+        policy_file=tmp_path / "missing.yaml",
+        session_state_dir=tmp_path / "sessions",
+    )
+    app = create_app(settings)
+    status = asyncio.run(_request(app, "GET", "/api/v1/models/status"))
+    run = asyncio.run(_request(app, "POST", "/api/v1/agent/run", {"task": "read company policy"}))
+    assert status.status_code == 200
+    assert status.json()["policy_available"] is False
+    assert status.json()["live_execution_ready"] is False
+    assert run.status_code == 503
+
+
+def test_missing_policy_cannot_be_bypassed_by_injected_runtime(tmp_path) -> None:
+    settings = Settings(
+        _env_file=None,
+        policy_file=tmp_path / "missing.yaml",
+        session_state_dir=tmp_path / "sessions",
+    )
+    service, _, _, _ = build_runtime(
+        tmp_path / "runtime",
+        ScriptedModelAdapter([ModelResponse(text="Should not run", model_id="test")]),
+    )
+    app = create_app(settings, agent_service=service)
+    response = asyncio.run(_request(app, "POST", "/api/v1/agent/run", {"task": "Say hello"}))
+    assert response.status_code == 503
 
 
 def test_agent_endpoint_rejects_client_supplied_trusted_fields(tmp_path) -> None:

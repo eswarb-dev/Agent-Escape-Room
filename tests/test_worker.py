@@ -9,6 +9,10 @@ import pytest
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.core.config import Settings
 from app.core.contracts import ToolRequest
+from app.security.audit import StructuredAuthorizationAuditSink
+from app.security.gateway import SecurityGateway
+from app.security.policy_engine import PolicyEngine
+from app.security.policy_loader import load_policy
 from app.tools.dispatcher import InMemoryToolExecutor, ToolDispatcher, UnavailableToolExecutor
 from app.tools.isolated_executor import DockerRunner, IsolatedToolExecutor
 from app.tools.registry import create_default_registry
@@ -23,6 +27,7 @@ from app.tools.worker_protocol import (
     encode,
 )
 from pydantic import ValidationError
+
 from tests.fakes import FIXTURE_ROOT
 
 
@@ -143,13 +148,40 @@ class FakeDocker:
 )
 def test_dispatcher_worker_routing_and_cleanup(tmp_path, failure):
     store = SessionStore(FIXTURE_ROOT, tmp_path)
-    context = store.tool_context(store.create())
+    context = store.tool_context(
+        store.create(
+            run_id=uuid4(),
+            task_capabilities=frozenset({"read_public_documents"}),
+        )
+    )
+    context = type(context)(
+        execution=context.execution.model_copy(
+            update={
+                "policy_id": "protected-development",
+                "policy_version": "1.0.0",
+                "policy_digest": load_policy(Settings(_env_file=None).policy_file).digest,
+            }
+        ),
+        fixture_root=context.fixture_root,
+        session_directory=context.session_directory,
+    )
     executor = IsolatedToolExecutor(FIXTURE_ROOT, tmp_path)
     executor._verified = True
     executor._image = "sha256:test"
     fake = FakeDocker(executor, context, failure)
     executor.runner = fake
-    dispatcher = ToolDispatcher(create_default_registry(), executor, Settings(_env_file=None))
+    loaded = load_policy(Settings(_env_file=None).policy_file)
+    dispatcher = ToolDispatcher(
+        create_default_registry(),
+        executor,
+        Settings(_env_file=None),
+        SecurityGateway(
+            PolicyEngine(loaded),
+            StructuredAuthorizationAuditSink(
+                type("Sink", (), {"record": lambda self, event: None})()
+            ),
+        ),
+    )
     req = ToolRequest(
         request_id=uuid4(), tool_name="read_file", arguments={"resource_id": "company_policy"}
     )

@@ -20,6 +20,9 @@ class ModelStatusResponse(BaseModel):
     worker_infrastructure_available: bool = False
     worker_isolation_verified: bool = False
     live_execution_ready: bool = False
+    policy_available: bool = False
+    policy_id: str | None = None
+    policy_version: str | None = None
     reason: str | None = None
 
 
@@ -42,7 +45,11 @@ async def model_status(request: Request) -> ModelStatusResponse:
             and model_available
             and request.app.state.native_tool_calling_verified
             and request.app.state.worker.available
+            and request.app.state.policy_available
             and service.live_execution_available
         ),
+        policy_available=request.app.state.policy_available,
+        policy_id=request.app.state.policy_id,
+        policy_version=request.app.state.policy_version,
         reason=reason,
     )

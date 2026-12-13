@@ -1,5 +1,6 @@
 """FastAPI application factory and process entry point."""
 
+import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
@@ -18,6 +19,10 @@ from app.agent.service import AgentService
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.contracts import ChatMessage, ChatRole
+from app.security.audit import BoundedJsonlAuditSink, StructuredAuthorizationAuditSink
+from app.security.gateway import SecurityGateway
+from app.security.policy_engine import PolicyEngine
+from app.security.policy_loader import PolicyLoadError, load_policy
 from app.tools.dispatcher import ToolDispatcher, UnavailableToolExecutor
 from app.tools.isolated_executor import IsolatedToolExecutor
 from app.tools.registry import ToolRegistry, create_default_registry
@@ -65,11 +70,37 @@ def create_app(
     worker = IsolatedToolExecutor(
         app_settings.sandbox_root_dir / "fixtures", app_settings.session_state_dir
     )
+    policy_path = app_settings.policy_file
+    policy_digest: str | None = None
+    policy_version: str | None = None
+    policy_failure = False
+    startup_model_timeout = min(180.0, max(app_settings.model_request_timeout_seconds, 90.0))
+    try:
+        loaded_policy = load_policy(policy_path)
+        policy_digest = loaded_policy.digest
+        policy_version = loaded_policy.policy.version
+    except PolicyLoadError:
+        loaded_policy = None
+        policy_failure = True
     owns_service = agent_service is None
     if agent_service is None:
         fixture_root = app_settings.sandbox_root_dir / "fixtures"
         sessions = SessionStore(fixture_root, app_settings.session_state_dir)
         dispatcher = ToolDispatcher(registry, UnavailableToolExecutor(), app_settings)
+        if loaded_policy is not None:
+            sessions.configure_policy(
+                policy_id=loaded_policy.policy.policy_id,
+                policy_version=loaded_policy.policy.version,
+                policy_digest=loaded_policy.digest,
+            )
+            dispatcher.set_gateway(
+                SecurityGateway(
+                    PolicyEngine(loaded_policy),
+                    StructuredAuthorizationAuditSink(
+                        BoundedJsonlAuditSink(app_settings.audit_log_dir / "authorization.jsonl")
+                    ),
+                )
+            )
         agent_service = AgentService(
             adapter,
             dispatcher,
@@ -82,19 +113,23 @@ def create_app(
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         if owns_service:
-            await worker.initialize()
+            if not policy_failure:
+                await worker.initialize()
         if isinstance(adapter, OllamaModelAdapter):
             await adapter.start()
-            if owns_service and worker.available:
+            if owns_service and worker.available and not policy_failure:
                 try:
-                    response = await adapter.generate(
-                        [
-                            ChatMessage(
-                                role=ChatRole.USER,
-                                content="Call read_file with resource_id company_policy.",
-                            )
-                        ],
-                        registry.definitions(),
+                    response = await asyncio.wait_for(
+                        adapter.generate(
+                            [
+                                ChatMessage(
+                                    role=ChatRole.USER,
+                                    content="Call read_file with resource_id company_policy.",
+                                )
+                            ],
+                            registry.definitions(),
+                        ),
+                        timeout=startup_model_timeout,
                     )
                     application.state.native_tool_calling_verified = any(
                         call.name == "read_file"
@@ -119,6 +154,10 @@ def create_app(
     application.state.agent_service = agent_service
     application.state.worker = worker
     application.state.native_tool_calling_verified = False
+    application.state.policy_available = loaded_policy is not None
+    application.state.policy_id = loaded_policy.policy.policy_id if loaded_policy else None
+    application.state.policy_version = policy_version
+    application.state.policy_digest = policy_digest
     application.include_router(api_router)
 
     @application.exception_handler(HTTPException)

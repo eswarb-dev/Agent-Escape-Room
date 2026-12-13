@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.agent.execution_loop import AgentRunResult
 from app.agent.service import AgentService
+from app.security.exceptions import AuthorizationUnavailableError
 
 router = APIRouter(prefix="/api/v1/agent")
 ISOLATION_MESSAGE = (
@@ -44,7 +45,7 @@ async def run_agent(request: Request, payload: AgentRunRequest) -> AgentRunResul
                 }
             },
         )
-    if not service.live_execution_available:
+    if not request.app.state.policy_available or not service.live_execution_available:
         return JSONResponse(
             status_code=503,
             content={
@@ -56,7 +57,7 @@ async def run_agent(request: Request, payload: AgentRunRequest) -> AgentRunResul
         )
     try:
         return await service.run(payload.task)
-    except ToolIsolationUnavailableError:
+    except (ToolIsolationUnavailableError, AuthorizationUnavailableError):
         return JSONResponse(
             status_code=503,
             content={

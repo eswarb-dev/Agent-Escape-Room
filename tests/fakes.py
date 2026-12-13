@@ -7,6 +7,10 @@ from app.agent.audit import MemoryAuditSink
 from app.agent.service import AgentService
 from app.core.config import PROJECT_ROOT, Settings
 from app.core.contracts import ChatMessage, ModelResponse, ToolDefinition
+from app.security.audit import StructuredAuthorizationAuditSink
+from app.security.gateway import SecurityGateway
+from app.security.policy_engine import PolicyEngine
+from app.security.policy_loader import load_policy
 from app.tools.dispatcher import InMemoryToolExecutor, ToolDispatcher
 from app.tools.registry import create_default_registry
 from app.tools.session import SessionStore
@@ -50,8 +54,21 @@ def build_runtime(
         **settings_overrides,
     )
     registry = create_default_registry()
-    dispatcher = ToolDispatcher(registry, executor or InMemoryToolExecutor(), settings)
+    loaded_policy = load_policy(settings.policy_file)
+    dispatcher = ToolDispatcher(
+        registry,
+        executor or InMemoryToolExecutor(),
+        settings,
+        SecurityGateway(
+            PolicyEngine(loaded_policy), StructuredAuthorizationAuditSink(MemoryAuditSink())
+        ),
+    )
     sessions = SessionStore(FIXTURE_ROOT, settings.session_state_dir)
+    sessions.configure_policy(
+        policy_id=loaded_policy.policy.policy_id,
+        policy_version=loaded_policy.policy.version,
+        policy_digest=loaded_policy.digest,
+    )
     audit = MemoryAuditSink()
     service = AgentService(adapter, dispatcher, registry, sessions, settings, audit)
     return service, audit, dispatcher, settings

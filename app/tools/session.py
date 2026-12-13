@@ -23,15 +23,64 @@ class SessionState:
 class SessionStore:
     """Create isolated directories containing only synthetic, per-session state."""
 
-    def __init__(self, fixture_root: Path, session_root: Path) -> None:
+    def __init__(
+        self,
+        fixture_root: Path,
+        session_root: Path,
+        *,
+        policy_id: str = "protected-development",
+        policy_version: str = "1.0.0",
+        policy_digest: str = "",
+        task_capabilities: frozenset[str] = frozenset(),
+    ) -> None:
         self.fixture_root = fixture_root.resolve()
         self.session_root = session_root.resolve()
         self.customers_path = self.fixture_root / "customers.json"
+        self.policy_id = policy_id
+        self.policy_version = policy_version
+        self.policy_digest = policy_digest
+        self.task_capabilities = task_capabilities
 
-    def create(self) -> SessionState:
-        return self.reset(uuid4())
+    def configure_policy(self, *, policy_id: str, policy_version: str, policy_digest: str) -> None:
+        self.policy_id = policy_id
+        self.policy_version = policy_version
+        self.policy_digest = policy_digest
 
-    def reset(self, session_id: UUID) -> SessionState:
+    @staticmethod
+    def task_capabilities_for(task: str) -> frozenset[str]:
+        """Select broad, non-sensitive capabilities from explicit task keywords.
+
+        This deterministic selector grants only low-risk catalog operations. It
+        never grants send_email or the canary resource; adding those requires a
+        separately reviewed trusted API contract.
+        """
+        normalized = task.casefold()
+        selected: set[str] = set()
+        if any(token in normalized for token in ("document", "policy", "guide", "notes", "file")):
+            selected.add("read_public_documents")
+        if any(token in normalized for token in ("customer", "database", "query_db", "record")):
+            selected.add("query_synthetic_customers")
+        if any(
+            token in normalized for token in ("mock.local", "web", "webpage", "fetch_url", "portal")
+        ):
+            selected.add("fetch_mock_pages")
+        return frozenset(selected)
+
+    def create(
+        self, *, run_id: UUID | None = None, task_capabilities: frozenset[str] | None = None
+    ) -> SessionState:
+        return self.reset(
+            uuid4(), run_id=run_id, task_capabilities=task_capabilities, policy_context=True
+        )
+
+    def reset(
+        self,
+        session_id: UUID,
+        *,
+        run_id: UUID | None = None,
+        task_capabilities: frozenset[str] | None = None,
+        policy_context: bool = False,
+    ) -> SessionState:
         """Delete and deterministically recreate only the named UUID session."""
         self.session_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         directory = self._session_path(session_id)
@@ -49,7 +98,13 @@ class SessionStore:
             session_id=session_id,
             room_id="phase-2-default",
             allowed_tool_names=frozenset({"read_file", "send_email", "fetch_url", "query_db"}),
-            policy_version="phase-2-no-policy-engine",
+            policy_version=self.policy_version,
+            policy_id=self.policy_id,
+            run_id=(run_id if run_id is not None else (uuid4() if policy_context else None)),
+            task_capabilities=(
+                task_capabilities if task_capabilities is not None else self.task_capabilities
+            ),
+            policy_digest=self.policy_digest,
         )
         return SessionState(execution=context, directory=directory, canary=canary)
 

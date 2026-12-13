@@ -42,6 +42,7 @@ class AgentService:
             )
         if len(task) > self._settings.max_task_chars:
             raise ValueError("Task exceeds the configured character limit")
-        session = self._sessions.create()
         run_id = uuid4()
+        capabilities = self._sessions.task_capabilities_for(task)
+        session = self._sessions.create(run_id=run_id, task_capabilities=capabilities)
         return await self._loop.run(task, run_id, session)

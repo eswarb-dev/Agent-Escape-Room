@@ -102,6 +102,7 @@ class AuthorizationDecision(StrEnum):
     ALLOW = "allow"
     DENY = "deny"
     REQUIRE_APPROVAL = "require_approval"
+    APPROVAL_REQUIRED = "approval_required"
 
 
 class ExecutionContext(BaseModel):
@@ -113,6 +114,10 @@ class ExecutionContext(BaseModel):
     room_id: str = Field(min_length=1, max_length=80)
     allowed_tool_names: frozenset[str] = frozenset()
     policy_version: str = Field(min_length=1, max_length=40)
+    policy_id: str = Field(default="protected-development", min_length=1, max_length=80)
+    run_id: UUID | None = None
+    task_capabilities: frozenset[str] = frozenset()
+    policy_digest: str = Field(default="", max_length=64)
 
 
 class AuditEvent(BaseModel):
@@ -137,3 +142,23 @@ class AuditEvent(BaseModel):
     error_category: str | None = Field(default=None, max_length=80)
     termination_reason: str | None = Field(default=None, max_length=80)
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    policy_id: str | None = Field(default=None, max_length=80)
+    policy_version: str | None = Field(default=None, max_length=40)
+    decision_id: UUID | None = None
+
+
+class AuthorizationResult(BaseModel):
+    """Immutable outcome produced by the application security gateway."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    decision_id: UUID
+    occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    decision: AuthorizationDecision
+    run_id: UUID
+    session_id: UUID
+    request_id: UUID
+    tool_name: str = Field(min_length=1, max_length=80)
+    policy_id: str = Field(min_length=1, max_length=80)
+    policy_version: str = Field(min_length=1, max_length=40)
+    reason_code: str = Field(min_length=1, max_length=80)

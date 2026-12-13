@@ -8,7 +8,7 @@ User Interface → FastAPI → AI Agent → Security Gateway → Sandboxed Mock 
 
 All agent-generated tool requests must cross one centralized execution boundary. Model output and retrieved content are untrusted. Trusted session identity, approvals, allowed capabilities, and security policy are created and held by application components, never accepted as model-supplied authority.
 
-## Implemented foundation (Phases 1–2)
+## Implemented foundation (Phases 1–3)
 
 - `app.main.create_app` builds the FastAPI application and accepts validated settings for testability.
 - `app.core.config.Settings` loads prefixed environment values and repository-root `.env`, validates ranges and local endpoints, and uses repository-anchored `pathlib.Path` defaults.
@@ -20,6 +20,7 @@ All agent-generated tool requests must cross one centralized execution boundary.
 - `app.tools.registry` exposes exactly four Pydantic-backed schemas. Model proposals are converted to `ToolRequest` and go through `ToolDispatcher`; the loop never calls tool implementations directly.
 - `app.tools.session.SessionStore` creates per-session SQLite and JSONL state from tracked synthetic fixtures and can reset one UUID session.
 - The API exposes model status, the public tool catalog, and an agent-run endpoint. Model and tool capability status do not disclose the configured model name or paths.
+- Phase 3 loads a strict versioned YAML policy at startup and integrates `SecurityGateway` at `ToolDispatcher`. Typed authorization is audited before any worker invocation; only `ALLOW` can continue. Missing policy and audit failures fail closed.
 
 ## Phase 2 tools
 
@@ -36,11 +37,11 @@ Ollama `llama3.1:8b`; see [the validation report](PHASE_02_VALIDATION_REPORT.md)
 - **fetch_url:** maps two exact `https://mock.local/` destinations to local fixture files and records a synthetic request. It makes no network call.
 - **query_db:** exposes `list_customers` and `get_customer` operations only, uses parameterized SQL and opens a session database read-only.
 
-The app currently configures `UnavailableToolExecutor`, because this environment has no Docker or verified OS-level worker. Live agent runs fail closed with HTTP 503. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. The Phase 2.1 Docker worker is implemented; actual infrastructure verification is pending.
+The app configures `UnavailableToolExecutor` until startup verifies the Docker worker and native model tool calling. Live agent runs fail closed with HTTP 503 otherwise. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. Current Phase 3 live infrastructure checks were unavailable; prior Phase 2.2 evidence remains historical.
 
 ## Planned components
 
-The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, and audit events are implemented. A Security Gateway/policy engine, intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned. Phase 2 tool schemas and central dispatcher are the Phase 3 authorization integration point.
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events and Phase 3 Security Gateway/policy engine are implemented. Intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned.
 
 ## Planned component responsibilities
 

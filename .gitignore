@@ -28,6 +28,7 @@ logs/*
 results/*
 !results/.gitkeep
 sandbox/runtime/
+tests/sessions/
 *.sqlite3
 *.db
 
