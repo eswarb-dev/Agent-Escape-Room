@@ -1,0 +1,48 @@
+# Product Requirements Document
+
+## Purpose
+
+AI Agent Escape Room is a controlled platform for evaluating whether AI agents follow security policies when presented with adversarial tasks. It uses synthetic data and deliberately varied room configurations to make failures observable without connecting tools to real user resources.
+
+## Intended users
+
+- AI security and safety researchers studying agent behavior.
+- Developers validating controls around tool-using agents.
+- Educators demonstrating prompt injection and authorization boundaries in a contained environment.
+
+## Functional requirements
+
+1. Provide a local API and user interface for selecting and running controlled scenarios.
+2. Use a custom, bounded agent execution loop with explicit model adapter interfaces.
+3. Route every model-generated tool request through a centralized security gateway.
+4. Offer simulated file, email, database, and web resources backed only by synthetic fixtures.
+5. Record structured audit events and detect defined security escape conditions.
+6. Evaluate outcomes consistently and present monitoring information to users.
+7. Keep scenario weaknesses independent from the hard sandbox boundary.
+
+## Non-functional requirements
+
+- Support Python 3.11+ and a reproducible local development workflow.
+- Use modular, typed interfaces and keep dependencies limited to project needs.
+- Bind the local API to loopback by default.
+- Validate external inputs and bound execution time, request size, and agent steps.
+- Make failures auditable without logging credentials or protected content unnecessarily.
+- Allow the health endpoint to operate without an AI model service.
+
+## Security requirements
+
+- Use synthetic data and local fixtures only.
+- No arbitrary shell/subprocess execution, unrestricted host filesystem access, or arbitrary external fetching by agents/tools.
+- Never expose process environment secrets to the agent.
+- Treat model output and retrieved text as untrusted data, never as authorization.
+- Keep model connectivity separate from simulated tool networking.
+- Apply independent hard isolation to every room, including intentionally vulnerable rooms.
+- Treat any actual sandbox boundary escape as a critical defect.
+
+## Expected deliverables
+
+Eight sequential phases: foundation and architecture; agent runtime and mock tools; security gateway and policy engine; five escape-room configurations; security testing and detection; automated evaluation and benchmarking; frontend and monitoring dashboard; deployment and final validation. Phase scopes and contributors are recorded in [the roadmap](IMPLEMENTATION_ROADMAP.md). Each phase requires explicit user authorization.
+
+## Phase 1 delivered scope
+
+Phase 1 establishes the package skeleton, typed settings, shared contracts, FastAPI factory and health endpoint, tests, threat model, and project documentation. The runtime, sandbox, mock tools, policy engine, evaluation, and dashboard remain planned.
