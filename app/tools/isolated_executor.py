@@ -42,10 +42,15 @@ class DockerRunner:
             await process.stdin.drain()
             process.stdin.close()
             output = bytearray()
-            while chunk := await process.stdout.read(4096):
-                output.extend(chunk)
-                if len(output) > MAX_WIRE_BYTES:
-                    raise ValueError("Worker output exceeds limit")
+            try:
+                while chunk := await process.stdout.read(4096):
+                    output.extend(chunk)
+                    if len(output) > MAX_WIRE_BYTES:
+                        raise ValueError("Worker output exceeds limit")
+            except ValueError as exc:
+                if "Separator is found" in str(exc):
+                    raise ValueError("Worker output exceeds limit") from exc
+                raise
             if await process.wait() != 0:
                 raise RuntimeError("worker_process_failed")
             return bytes(output)

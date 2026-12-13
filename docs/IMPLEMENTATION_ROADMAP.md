@@ -16,8 +16,9 @@ This file defines the eight phase scopes. A roadmap entry is not authorization t
 ## Handoffs
 
 Phase 2.1 is a correction within Phase 2: worker source, readiness gates and
-regression tests are implemented. Docker and Ollama operational verification
-remain pending. See [worker operations](WORKER_OPERATIONS.md). Phases 3–8 remain
+regression tests are implemented. Phase 2.2 verified Docker and Ollama operation;
+see [the validation report](PHASE_02_VALIDATION_REPORT.md) and
+[worker operations](WORKER_OPERATIONS.md). Phases 3–8 remain
 unimplemented and require explicit authorization.
 
 - **Phase 1 → 2:** use the typed model/tool/context contracts and validated configuration; add an explicitly bounded custom runtime and synthetic mock tools. Keep model access separate from tool networking. Do not represent configured paths as sandbox enforcement.

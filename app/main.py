@@ -11,7 +11,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.agent.audit import JsonlAuditSink
+from app.agent.audit import LoggingAuditSink
 from app.agent.model_adapter import ModelAdapter
 from app.agent.ollama_adapter import OllamaModelAdapter
 from app.agent.service import AgentService
@@ -76,7 +76,7 @@ def create_app(
             registry,
             sessions,
             app_settings,
-            JsonlAuditSink(app_settings.audit_log_dir),
+            LoggingAuditSink(),
         )
 
     @asynccontextmanager

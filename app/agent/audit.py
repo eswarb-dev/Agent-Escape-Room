@@ -46,4 +46,8 @@ class LoggingAuditSink:
         self._logger = logging.getLogger("app.audit")
 
     def record(self, event: AuditEvent) -> None:
-        self._logger.info("agent_audit", extra={"audit_event": event.model_dump(mode="json")})
+        import json
+
+        self._logger.info(
+            json.dumps(event.model_dump(mode="json"), ensure_ascii=True, separators=(",", ":"))
+        )

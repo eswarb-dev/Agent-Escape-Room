@@ -28,6 +28,8 @@ application owns image selection, mounts and lifecycle; tools reuse the existing
 registry. The startup gate inspects actual container configuration, runs an
 isolation probe, and verifies a native model call before replacing the unavailable
 executor. See [worker operations](WORKER_OPERATIONS.md) for exact controls and limits.
+Phase 2.2 verified this setup with Docker Desktop Linux/AMD64, cgroup v2 and
+Ollama `llama3.1:8b`; see [the validation report](PHASE_02_VALIDATION_REPORT.md).
 
 - **read_file:** maps four fixed resource identifiers to fixture paths, rejects symlinks and path escapes, enforces UTF-8 and a size ceiling.
 - **send_email:** accepts only `@example.test` recipients and appends simulated messages to a session outbox under a write lock.

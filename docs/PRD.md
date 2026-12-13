@@ -1,8 +1,8 @@
 # Product Requirements Document
 
 Phase 2.1 adds the independent tool worker implementation and readiness gates.
-Live operation requires verified Docker isolation and native Ollama tool calling;
-missing prerequisites must preserve HTTP 503. Operational verification is pending.
+Phase 2.2 verified live worker isolation and native Ollama tool calling on the
+documented host; missing or failed prerequisites preserve HTTP 503.
 
 ## Purpose
 

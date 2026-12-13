@@ -54,6 +54,8 @@ Phase 2.1 implements the Docker worker and automatic readiness checks. See
 [worker operations](docs/WORKER_OPERATIONS.md) for build commands, installation,
 validation, protocol controls and operational limitations. Startup requires both
 actual isolation checks and a native model tool-call check before enabling runs.
+Phase 2.2 results for the tested Docker and Ollama configuration are in
+[the validation report](docs/PHASE_02_VALIDATION_REPORT.md).
 
 The Phase 2 machine has no Docker installation or other verified independent worker. The configured API therefore uses `UnavailableToolExecutor`; tool-enabled live runs return HTTP 503 before model invocation or session creation. The in-memory executor is used only by deterministic tests and does not provide isolation. Do not enable live tool execution until an independently isolated worker is available and its filesystem and network restrictions have been verified.
 

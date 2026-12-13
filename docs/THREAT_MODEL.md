@@ -61,6 +61,8 @@ actual container probe is mandatory; missing infrastructure keeps execution
 disabled. Host administrators, the Docker daemon and reviewed build inputs are
 trusted. See [worker operations](WORKER_OPERATIONS.md) for container controls,
 timeouts, cancellation semantics, mount compatibility and unverified runtime checks.
+Phase 2.2 observed the worker probe and six Docker tests passing on this Docker
+Desktop environment; evidence is specific to the tested configuration.
 
 Implemented: loopback-only model endpoint validation; public-only health and model status responses; typed model/tool/context contracts that forbid extra trust fields; bounded custom execution loop; a central schema-validating dispatcher; four fixed synthetic tools; canonical fixture mappings; local-only mock web lookups; parameterized read-only synthetic database operations; per-session SQLite and JSONL state; and structured audit events without task or raw tool argument logging. API live runs are disabled by `UnavailableToolExecutor`.
 

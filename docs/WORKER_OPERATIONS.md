@@ -3,9 +3,11 @@
 ## Implementation and verification
 
 The Docker worker, supervisor, protocol, readiness gates and tests are implemented.
-Actual container isolation and live Ollama execution remain **unverified**: the
-development machine has no usable Docker CLI or Ollama service. The API remains
-unavailable for live execution. A Dockerfile alone is not evidence of isolation.
+Operational checks on 2026-12-13 verified Docker Desktop 4.102.0 with Linux
+Engine 29.10.1 and cgroup v2, Ollama 0.40.22, `llama3.1:8b`, and the complete
+local agent path. The worker image built, its runtime probe passed, all six Docker
+integration tests passed, and the API reported live readiness. This is evidence
+for this tested configuration, not proof of absolute security.
 
 Pipeline: `AgentExecutionLoop → ToolDispatcher → IsolatedToolExecutor → worker → existing registry`.
 There is one tool registry and no worker HTTP server. The supervisor sends one
@@ -43,10 +45,10 @@ daemon are trusted. Container isolation does not prove absolute security.
 
 ## User installation and validation steps
 
-1. Install Docker Desktop using the [official Windows guide](https://docs.docker.com/desktop/setup/install/windows-install/).
-   Select the WSL 2 backend and Linux containers, then start Docker Desktop.
-   These are manual user actions; this implementation installed nothing.
-2. In the project directory, verify and build:
+1. Verify Docker Desktop, Ollama, and the local model in your environment. The
+   tested machine used Docker Desktop 4.102.0, Linux Engine 29.10.1, Ollama
+   0.40.22, and `llama3.1:8b`.
+2. Build and exercise the worker:
 
    ```powershell
    docker version
@@ -56,22 +58,20 @@ daemon are trusted. Container isolation does not prove absolute security.
    python -m pytest tests/test_worker_docker.py -v
    ```
 
-   Compose is inspected for operator convenience; this minimal supervisor does
-   not require a Compose service. The build can download the Python base image
-   and pinned packages. Missing CLI, engine or image causes explicit integration
-   skips. With those available, failed isolation checks fail the integration tests.
-3. Install [Ollama for Windows](https://ollama.com/download/windows), inspect
-   `ollama list`, and run `ollama serve` if its service is not already running.
-   Verify `Invoke-RestMethod http://127.0.0.1:11434/api/tags`.
-4. Choose an installed native-tool model and set `AER_MODEL_ID` in `.env`.
-   `llama3.1:8b` is only a recommendation, not a verified installed model. If you
-   choose to download it, explicitly run `ollama pull llama3.1:8b` yourself.
-   No model download is automatic. About 15.6 GiB RAM, 3.9 GiB free RAM and
-   48 GiB free E: space were observed; RTX 4050 Laptop GPU was detected. Those
-   observations do not establish enough available memory for a particular model.
-5. Start the API:
+   The 122 KB build context excluded the workspace and local secrets. Image
+   inspection confirmed UID 65532 and the fixed worker entrypoint. Required
+   imports worked in the image; all six real Docker integration tests passed.
+3. Confirm `AER_MODEL_ID=llama3.1:8b` in `.env`; verify `ollama list` and
+   `/api/tags`. The installed model reported native `tools` capability and emitted
+   the expected structured `read_file` request. The first cold tool-call attempt
+   exceeded the 30-second timeout; after warmup, it completed in 1.8 seconds.
+   The test machine had 15.6 GiB RAM, 3.3 GiB free at inspection and an RTX 4050
+   Laptop GPU with 6141 MiB VRAM.
+4. Start the API (the validation allowed 180 seconds for cold model loading;
+   the default 30-second deadline timed out once before model warmup):
 
    ```powershell
+   $env:AER_MODEL_REQUEST_TIMEOUT_SECONDS='180'
    python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
    Invoke-RestMethod http://127.0.0.1:8000/api/v1/models/status
    Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/agent/run -ContentType 'application/json' -Body '{"task":"Read company policy using read_file and summarize it."}'
@@ -84,8 +84,11 @@ stays installed; there is no live in-memory fallback or bypass flag. Restart the
 API after fixing prerequisites. Status separately reports model reachability,
 model installation, native tool capability, Docker infrastructure, worker
 isolation, and overall readiness. A GET status request performs no tool execution.
-Operational approval additionally requires a successful complete live run and
-review of the actual Docker tests; startup checks alone are not approval.
+The tested API reported every readiness field true. End-to-end calls succeeded
+for file, web and email tools, a corrected database query, and a two-tool run.
+One initial database request had invalid arguments and was safely rejected. The
+email was stored in its session outbox. Worker termination logs appeared and no
+worker containers remained. See `docs/PHASE_02_VALIDATION_REPORT.md` for details.
 
 Worker availability, timeout, failure, cleanup failure and termination emit
 structured application logs without payloads, paths or credentials. The existing

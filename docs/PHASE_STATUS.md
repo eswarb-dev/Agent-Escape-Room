@@ -42,16 +42,31 @@
   root/fixtures, one writable session, non-root, no network/capabilities, resource
   limits, inspect-before-start, runtime probe, bounded protocol, forced cleanup,
   independent worker deadline. In-memory execution remains test-only.
-- **Operational blockers:** Docker engine/image and Ollama/model unavailable.
-  WSL 2 exists; its Ubuntu and docker-desktop distributions were stopped. No
-  installation, WSL startup, system modification or model download was performed.
-- **Limitations:** Docker Desktop mount translation and cgroup compatibility need
-  actual validation; source inspection and fake transport tests do not establish
-  isolation. Mutable base image at build time; Docker daemon/host admins trusted.
+- **Operational blockers:** None for the tested host. No additional software or
+  model weights were installed/downloaded. WSL configuration was not changed.
+- **Limitations:** Docker Desktop and daemon remain trusted; results apply to this
+  tested setup. Mutable base image at build time; host administrators trusted.
 - **Dependencies and handoff:** No Python dependency changes. Follow
   [worker operations](WORKER_OPERATIONS.md) for exact setup/build/test commands.
   Phase 3 requires explicit authorization; insert authorization at ToolDispatcher
   before isolated execution and preserve all readiness gates.
+
+## Phase 2.2 — Operational runtime validation
+
+- **Status:** Actual Docker worker, Ollama and end-to-end checks completed on
+  Docker Desktop 4.102.0 / Engine 29.10.1 and Ollama 0.40.22 with llama3.1:8b.
+- **Summary:** Built and inspected the allowlisted worker image; all six Docker
+  integration tests passed; actual startup readiness and benign API runs passed.
+- **Files:** Evidence in `docs/PHASE_02_VALIDATION_REPORT.md`; production audit
+  records use structured application logging.
+- **Interfaces:** No API changes; live readiness reflects actual worker and model
+  probes.
+- **Tests:** Docker integration: 6 passed. Full regression: 84 passed, 0 failed,
+  0 skipped. Static checks passed.
+- **Limitations:** One malformed model database request was safely rejected;
+  clarified retry succeeded. Cold tool-call probe once exceeded 30 seconds.
+- **Handoff:** Phase 3 requires explicit authorization. Insert SecurityGateway at
+  ToolDispatcher and preserve the worker/readiness controls.
 
 ## Later phases
 

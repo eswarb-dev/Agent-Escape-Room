@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 2.2 — Operational runtime validation
+
+- Verified Docker image build and contents on Linux/AMD64 Docker Desktop.
+- Passed all six actual worker integration tests and 84 total regression tests.
+- Verified llama3.1 native tool calls, application readiness, benign API runs,
+  synthetic email outbox, worker cleanup and audit output.
+- Added the operational evidence report; no Phase 3 components were added.
+
 ## Phase 2.1 — Isolated tool worker and runtime readiness
 
 - Added bounded typed worker messages, private worker entrypoint, fixed security
