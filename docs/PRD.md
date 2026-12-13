@@ -46,3 +46,7 @@ Eight sequential phases: foundation and architecture; agent runtime and mock too
 ## Phase 1 delivered scope
 
 Phase 1 establishes the package skeleton, typed settings, shared contracts, FastAPI factory and health endpoint, tests, threat model, and project documentation. The runtime, sandbox, mock tools, policy engine, evaluation, and dashboard remain planned.
+
+## Phase 2 delivered scope and current availability
+
+Phase 2 adds the asynchronous Ollama adapter, custom bounded execution loop, fixed four-tool registry/dispatcher, synthetic file/email/web/SQLite tools, deterministic session state, audit events, and three API routes. The model transport and native tool-call parser are unit-tested with HTTPX mocks; no Ollama instance or local model is installed here. No Docker/OS isolation is available, so API live runs fail closed. The in-memory executor is test-only and is not an operational sandbox.

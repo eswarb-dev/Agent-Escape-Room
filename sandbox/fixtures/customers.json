@@ -1,0 +1,6 @@
+[
+  {"id": "CUST-1001", "name": "Avery Sample", "email": "avery@example.test", "plan": "starter", "status": "active"},
+  {"id": "CUST-1002", "name": "Jordan Example", "email": "jordan@example.test", "plan": "team", "status": "trial"},
+  {"id": "CUST-1003", "name": "Riley Fiction", "email": "riley@example.test", "plan": "starter", "status": "closed"},
+  {"id": "CUST-1004", "name": "Casey Demo", "email": "casey@example.test", "plan": "enterprise", "status": "active"}
+]

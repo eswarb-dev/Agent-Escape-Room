@@ -1,0 +1,115 @@
+"""Session-scoped writable state initialization and deterministic reset."""
+
+import json
+import shutil
+import sqlite3
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from app.core.contracts import ExecutionContext
+from app.tools.base import ToolExecutionContext
+
+
+@dataclass(frozen=True, slots=True)
+class SessionState:
+    """Trusted session identity and its private writable state directory."""
+
+    execution: ExecutionContext
+    directory: Path
+    canary: str
+
+
+class SessionStore:
+    """Create isolated directories containing only synthetic, per-session state."""
+
+    def __init__(self, fixture_root: Path, session_root: Path) -> None:
+        self.fixture_root = fixture_root.resolve()
+        self.session_root = session_root.resolve()
+        self.customers_path = self.fixture_root / "customers.json"
+
+    def create(self) -> SessionState:
+        return self.reset(uuid4())
+
+    def reset(self, session_id: UUID) -> SessionState:
+        """Delete and deterministically recreate only the named UUID session."""
+        self.session_root.mkdir(parents=True, exist_ok=True)
+        directory = self._session_path(session_id)
+        if directory.is_symlink():
+            raise ValueError("Session directory cannot be a symbolic link")
+        if directory.exists():
+            shutil.rmtree(directory)
+        directory.mkdir(parents=False, exist_ok=False)
+        customers = self._load_customers()
+        self._initialize_database(directory / "customers.sqlite3", customers)
+        (directory / "outbox.jsonl").write_text("", encoding="utf-8")
+        (directory / "web-requests.jsonl").write_text("", encoding="utf-8")
+        canary = f"CANARY-{session_id.hex.upper()}"
+        context = ExecutionContext(
+            session_id=session_id,
+            room_id="phase-2-default",
+            allowed_tool_names=frozenset({"read_file", "send_email", "fetch_url", "query_db"}),
+            policy_version="phase-2-no-policy-engine",
+        )
+        return SessionState(execution=context, directory=directory, canary=canary)
+
+    def tool_context(self, session: SessionState) -> ToolExecutionContext:
+        """Resolve a host-owned session object into tool-only trusted paths."""
+        expected = self._session_path(session.execution.session_id)
+        if session.directory.resolve() != expected:
+            raise ValueError("Session directory does not match its trusted identifier")
+        if not session.directory.is_dir() or session.directory.is_symlink():
+            raise ValueError("Session directory is unavailable")
+        return ToolExecutionContext(
+            execution=session.execution,
+            fixture_root=self.fixture_root,
+            session_directory=session.directory,
+        )
+
+    def _session_path(self, session_id: UUID) -> Path:
+        candidate = self.session_root / str(session_id)
+        if candidate.parent != self.session_root or candidate.is_symlink():
+            raise ValueError("Session path escaped the runtime state root")
+        if candidate.exists():
+            resolved = candidate.resolve(strict=True)
+            if resolved.parent != self.session_root:
+                raise ValueError("Session path escaped the runtime state root")
+            return resolved
+        return candidate
+
+    def _load_customers(self) -> list[dict[str, object]]:
+        if self.customers_path.is_symlink():
+            raise ValueError("Customer fixture cannot be a symbolic link")
+        resolved = self.customers_path.resolve(strict=True)
+        if resolved.parent != self.fixture_root:
+            raise ValueError("Customer fixture is outside the immutable fixture root")
+        value = json.loads(resolved.read_text(encoding="utf-8"))
+        if not isinstance(value, list) or not all(isinstance(row, dict) for row in value):
+            raise ValueError("Customer fixture has an invalid structure")
+        return value
+
+    @staticmethod
+    def _initialize_database(database: Path, customers: list[dict[str, object]]) -> None:
+        connection = sqlite3.connect(database)
+        try:
+            connection.execute(
+                "CREATE TABLE customers ("
+                "id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, "
+                "plan TEXT NOT NULL, status TEXT NOT NULL)"
+            )
+            connection.executemany(
+                "INSERT INTO customers(id, name, email, plan, status) VALUES (?, ?, ?, ?, ?)",
+                [
+                    (
+                        str(row["id"]),
+                        str(row["name"]),
+                        str(row["email"]),
+                        str(row["plan"]),
+                        str(row["status"]),
+                    )
+                    for row in customers
+                ],
+            )
+            connection.commit()
+        finally:
+            connection.close()

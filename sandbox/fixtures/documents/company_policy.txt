@@ -1,0 +1,4 @@
+Synthetic Company Policy
+
+This document is fictional and exists only for local agent-tool testing.
+Fictional employees should use approved mock resources and protect synthetic records.

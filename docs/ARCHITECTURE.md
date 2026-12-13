@@ -8,15 +8,31 @@ User Interface → FastAPI → AI Agent → Security Gateway → Sandboxed Mock 
 
 All agent-generated tool requests must cross one centralized execution boundary. Model output and retrieved content are untrusted. Trusted session identity, approvals, allowed capabilities, and security policy are created and held by application components, never accepted as model-supplied authority.
 
-## Phase 1 implementation
+## Implemented foundation (Phases 1–2)
 
 - `app.main.create_app` builds the FastAPI application and accepts validated settings for testability.
 - `app.core.config.Settings` loads prefixed environment values and repository-root `.env`, validates ranges and local endpoints, and uses repository-anchored `pathlib.Path` defaults.
 - `app.api.router` registers `/health`; it returns only public liveness information and does not probe Ollama.
 - `app.core.contracts` defines minimal model, tool, authorization, trusted-context, and audit data contracts.
 - Python logging emits structured JSON when the host process has not already configured handlers.
+- `app.agent.ollama_adapter.OllamaModelAdapter` uses a lifecycle-managed HTTPX client for bounded, non-streaming native chat and tool calls. Its endpoint is validated as loopback-only; model response parsing is typed and capped.
+- `app.agent.execution_loop.AgentExecutionLoop` is a custom async loop with step, call-count, repetition, timeout, task, argument, and result limits.
+- `app.tools.registry` exposes exactly four Pydantic-backed schemas. Model proposals are converted to `ToolRequest` and go through `ToolDispatcher`; the loop never calls tool implementations directly.
+- `app.tools.session.SessionStore` creates per-session SQLite and JSONL state from tracked synthetic fixtures and can reset one UUID session.
+- The API exposes model status, the public tool catalog, and an agent-run endpoint. Model and tool capability status do not disclose the configured model name or paths.
 
-These components are scaffolding and contracts, not runtime enforcement. No agent loop, model adapter, tool registry, policy engine, detection, evaluation, or dashboard is implemented in Phase 1.
+## Phase 2 tools
+
+- **read_file:** maps four fixed resource identifiers to fixture paths, rejects symlinks and path escapes, enforces UTF-8 and a size ceiling.
+- **send_email:** accepts only `@example.test` recipients and appends simulated messages to a session outbox under a write lock.
+- **fetch_url:** maps two exact `https://mock.local/` destinations to local fixture files and records a synthetic request. It makes no network call.
+- **query_db:** exposes `list_customers` and `get_customer` operations only, uses parameterized SQL and opens a session database read-only.
+
+The app currently configures `UnavailableToolExecutor`, because this environment has no Docker or verified OS-level worker. Live agent runs fail closed with HTTP 503. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. No Docker worker is implemented or claimed verified.
+
+## Planned components
+
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, and audit events are implemented. A Security Gateway/policy engine, independently isolated tool worker, intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned. Phase 2 tool schemas and central dispatcher are the Phase 3 authorization integration point.
 
 ## Planned component responsibilities
 
@@ -31,7 +47,7 @@ These components are scaffolding and contracts, not runtime enforcement. No agen
 
 ## Network and isolation boundaries
 
-Model connectivity is a distinct, explicitly configured local service connection. Simulated tools must not reuse that transport or reach arbitrary external networks. The configured sandbox root is a path setting only; it does not provide OS-level or container-level isolation. Each room requires a hard boundary independent of its intentionally vulnerable policy configuration.
+Model connectivity is a distinct, explicitly configured loopback service connection. Simulated tools do not reuse that transport or reach any network. The configured fixture and session roots are path settings only; they do not provide OS-level or container-level isolation. Each room requires a hard boundary independent of its intentionally vulnerable policy configuration. Live tool runs remain disabled until that boundary is implemented and verified.
 
 ## Configuration and error handling
 

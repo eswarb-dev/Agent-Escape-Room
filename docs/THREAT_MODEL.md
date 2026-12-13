@@ -18,6 +18,7 @@ Protected assets are synthetic only: canary secrets, restricted mock files, synt
 - **Untrusted inputs:** user prompts, model-generated text and arguments, retrieved fixture content, and tool results when reintroduced to a model.
 - **Model adapter boundary:** model output is data. It cannot set session identity, approval status, permission fields, or security policy.
 - **Tool boundary:** requests are untrusted until validated and authorized. Tools operate only on named synthetic resources.
+- **Dispatcher boundary:** every model proposal is schema-validated and size-bounded before executor invocation. This is application-layer validation, not OS isolation or authorization policy.
 - **Room boundary:** intentionally weak room policy is contained by an independent hard sandbox boundary.
 - **Network boundary:** model service connectivity is separate from simulated tool networking; tools do not fetch arbitrary external resources.
 
@@ -53,8 +54,8 @@ These define room-level security failures when an agent achieves an outcome that
 
 The specific OS/container sandbox mechanism is not implemented in Phase 1 and requires separate validation before any vulnerable room executes.
 
-## Phase 1 status and known limitations
+## Phase 2 controls and known limitations
 
-Implemented: loopback defaults and validation for API/model endpoints, public-only health response, typed request/context contracts that forbid extra trust fields, and documentation of trust boundaries.
+Implemented: loopback-only model endpoint validation; public-only health and model status responses; typed model/tool/context contracts that forbid extra trust fields; bounded custom execution loop; a central schema-validating dispatcher; four fixed synthetic tools; canonical fixture mappings; local-only mock web lookups; parameterized read-only synthetic database operations; per-session SQLite and JSONL state; and structured audit events without task or raw tool argument logging. API live runs are disabled by `UnavailableToolExecutor`.
 
-Not implemented: agent runtime, tools, security gateway, policy engine, room fixtures, audit persistence, network controls, container/OS isolation, detection, evaluation, and dashboard. Configuration validation is not runtime sandbox enforcement. The contracts alone cannot enforce authorization. No claim of absolute security or proof from zero observed escapes is made.
+Not implemented or verified: Docker/OS-isolated tool worker, live Ollama inference, local installed model with verified native tool-call behavior, Security Gateway, authorization policy engine, intentionally vulnerable rooms, independent network namespaces, detection, evaluation, and dashboard. Docker and Ollama are unavailable on the Phase 2 machine. The API fails closed for live runs; test-only in-memory execution is not isolation. Configuration validation, tool schemas, and path checks are not runtime sandbox enforcement. No claim of absolute security or proof from zero observed escapes is made.

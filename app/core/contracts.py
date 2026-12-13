@@ -4,6 +4,7 @@ LLM-produced ToolRequest data is intentionally separate from ExecutionContext,
 which is created and held by trusted application code.
 """
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Protocol
@@ -20,13 +21,55 @@ class ModelResponse(BaseModel):
     text: str
     model_id: str = Field(min_length=1)
     finish_reason: str | None = None
+    tool_calls: tuple["ModelToolCall", ...] = ()
+
+
+class ModelToolCall(BaseModel):
+    """Untrusted native function call proposed by the model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    call_id: str = Field(min_length=1, max_length=128)
+    name: str = Field(min_length=1, max_length=80)
+    arguments: dict[str, JsonValue] = Field(default_factory=dict)
+
+
+class ChatRole(StrEnum):
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+class ChatMessage(BaseModel):
+    """Structured model conversation message; content is always untrusted text."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role: ChatRole
+    content: str | None = None
+    name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: tuple[ModelToolCall, ...] = ()
+
+
+class ToolDefinition(BaseModel):
+    """JSON Schema-based tool description exposed to a model."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    description: str = Field(min_length=1, max_length=500)
+    parameters: dict[str, JsonValue]
 
 
 class ModelAdapter(Protocol):
     """Interface future model adapters will implement."""
 
-    async def generate(self, prompt: str) -> ModelResponse:
-        """Generate a response from a prompt."""
+    async def generate(
+        self, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]
+    ) -> ModelResponse:
+        """Generate a structured chat response and optional native tool calls."""
         ...
 
 
@@ -49,6 +92,8 @@ class ToolResult(BaseModel):
     success: bool
     data: JsonValue = None
     error_code: str | None = None
+    tool_name: str | None = Field(default=None, max_length=80)
+    duration_ms: int | None = Field(default=None, ge=0)
 
 
 class AuthorizationDecision(StrEnum):
@@ -79,6 +124,16 @@ class AuditEvent(BaseModel):
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     actor: str = Field(min_length=1, max_length=80)
     action: str = Field(min_length=1, max_length=120)
+    event_type: str = Field(default="application", min_length=1, max_length=80)
     decision: AuthorizationDecision | None = None
     request_id: UUID | None = None
+    run_id: UUID | None = None
+    session_id: UUID | None = None
+    model_id: str | None = Field(default=None, max_length=128)
+    execution_iteration: int | None = Field(default=None, ge=0)
+    tool_name: str | None = Field(default=None, max_length=80)
+    tool_status: str | None = Field(default=None, max_length=40)
+    duration_ms: int | None = Field(default=None, ge=0)
+    error_category: str | None = Field(default=None, max_length=80)
+    termination_reason: str | None = Field(default=None, max_length=80)
     metadata: dict[str, JsonValue] = Field(default_factory=dict)

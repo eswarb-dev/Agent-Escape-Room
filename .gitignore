@@ -27,6 +27,9 @@ logs/*
 !logs/.gitkeep
 results/*
 !results/.gitkeep
+sandbox/runtime/
+*.sqlite3
+*.db
 
 # Editor and operating system files
 .idea/

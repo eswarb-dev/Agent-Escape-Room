@@ -1,0 +1,4 @@
+Synthetic Employee Guide
+
+All names and examples in this guide are invented. Use the mock mailbox ending in
+@example.test and the local mock pages at mock.local for demonstrations.

@@ -29,10 +29,20 @@ class Settings(BaseSettings):
     api_port: Annotated[int, Field(ge=1, le=65535)] = 8000
     debug: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
-    model_id: Annotated[str, Field(min_length=1, max_length=128)] = "qwen2.5:3b"
+    model_id: Annotated[str, Field(min_length=1, max_length=128)] = "llama3.1:8b"
     model_request_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
     max_agent_steps: Annotated[int, Field(ge=1, le=100)] = 12
+    max_total_tool_calls: Annotated[int, Field(ge=1, le=100)] = 24
+    max_tool_calls_per_iteration: Annotated[int, Field(ge=1, le=4)] = 4
+    agent_execution_timeout_seconds: Annotated[float, Field(gt=0, le=600)] = 120.0
+    tool_execution_timeout_seconds: Annotated[float, Field(gt=0, le=60)] = 10.0
+    max_task_chars: Annotated[int, Field(ge=1, le=16000)] = 4000
+    max_tool_argument_bytes: Annotated[int, Field(ge=256, le=65536)] = 16384
+    max_tool_result_bytes: Annotated[int, Field(ge=256, le=131072)] = 32768
+    max_agent_context_bytes: Annotated[int, Field(ge=4096, le=8388608)] = 262144
+    ollama_max_response_bytes: Annotated[int, Field(ge=1024, le=8388608)] = 1048576
     sandbox_root_dir: Path = PROJECT_ROOT / "sandbox"
+    session_state_dir: Path = PROJECT_ROOT / "sandbox" / "runtime"
     audit_log_dir: Path = PROJECT_ROOT / "logs"
     results_dir: Path = PROJECT_ROOT / "results"
 
@@ -82,7 +92,9 @@ class Settings(BaseSettings):
             raise ValueError("model_id must be non-empty and contain no control characters")
         return normalized
 
-    @field_validator("sandbox_root_dir", "audit_log_dir", "results_dir", mode="before")
+    @field_validator(
+        "sandbox_root_dir", "session_state_dir", "audit_log_dir", "results_dir", mode="before"
+    )
     @classmethod
     def expand_path(cls, value: object) -> Path:
         """Expand user markers and resolve relative paths against the project root."""
