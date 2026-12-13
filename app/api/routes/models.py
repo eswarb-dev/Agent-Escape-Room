@@ -15,8 +15,11 @@ class ModelStatusResponse(BaseModel):
 
     service_available: bool
     configured_model_available: bool
-    tool_calling_support: Literal["unverified"] = "unverified"
+    tool_calling_support: Literal["unverified", "verified"] = "unverified"
     tool_execution_isolation_available: bool
+    worker_infrastructure_available: bool = False
+    worker_isolation_verified: bool = False
+    live_execution_ready: bool = False
     reason: str | None = None
 
 
@@ -29,5 +32,17 @@ async def model_status(request: Request) -> ModelStatusResponse:
         service_available=service_available,
         configured_model_available=model_available,
         tool_execution_isolation_available=service.live_execution_available,
+        worker_infrastructure_available=request.app.state.worker.infrastructure_available,
+        worker_isolation_verified=request.app.state.worker.available,
+        tool_calling_support=(
+            "verified" if request.app.state.native_tool_calling_verified else "unverified"
+        ),
+        live_execution_ready=(
+            service_available
+            and model_available
+            and request.app.state.native_tool_calling_verified
+            and request.app.state.worker.available
+            and service.live_execution_available
+        ),
         reason=reason,
     )

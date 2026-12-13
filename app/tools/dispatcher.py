@@ -71,6 +71,12 @@ class ToolDispatcher:
     def available(self) -> bool:
         return self._executor.available
 
+    def set_executor(self, executor: ToolExecutor) -> None:
+        """Trusted startup replacement; live code must never select the test executor."""
+        if isinstance(executor, InMemoryToolExecutor):
+            raise ValueError("In-memory execution is test-only")
+        self._executor = executor
+
     async def dispatch(self, request: ToolRequest, context: ToolExecutionContext) -> ToolResult:
         started = time.monotonic()
         if not self._executor.available:

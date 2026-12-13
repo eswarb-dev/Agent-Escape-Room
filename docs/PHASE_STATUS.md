@@ -22,6 +22,37 @@
 - **Remaining dependencies:** No additional Python packages beyond HTTPX, which is now a runtime dependency and is already pinned in `requirements.lock`. External Ollama and a verified OS/container isolation worker are needed before live execution.
 - **Next-phase handoff:** Phase 3 requires explicit authorization. Add SecurityGateway authorization at `ToolDispatcher`, preserve trusted context separation, and keep live tool execution disabled until a separately validated worker is available. Do not begin rooms, attack datasets, evaluation, or UI work.
 
+## Phase 2.1 — Isolated tool worker and runtime validation
+
+- **Status:** Source implementation complete; deterministic validation passed.
+  Actual Docker isolation and live Ollama integration remain unverified/unavailable.
+- **Implementation:** Added typed bounded request/response protocol, one-request
+  worker using the existing registry, Docker supervisor, fixed runtime probe,
+  secure image/build inputs, startup gates and separate API readiness fields.
+- **Files:** `app/tools/isolated_executor.py`, `worker_protocol.py`, `worker/`,
+  `docker/tool-worker/`, dispatcher/session updates, `app/main.py`, model status
+  route, worker tests, API regression expectation and required project docs.
+- **Interface changes:** WorkerRequest/WorkerResponse; trusted dispatcher executor
+  replacement; worker infrastructure/isolation/live-readiness status fields.
+- **Tests:** `python -m pytest -v`: 78 passed, 0 failed, 6 skipped (Docker CLI
+  unavailable). All previous 57 tests pass. Ruff lint and format, mypy (36 source
+  files), pip check and git diff check pass. Uvicorn startup smoke: health/status/
+  tools HTTP 200; four tools, live false; run HTTP 503, isolation unavailable.
+- **Security:** Fixed CLI construction, image ID pinning per startup, read-only
+  root/fixtures, one writable session, non-root, no network/capabilities, resource
+  limits, inspect-before-start, runtime probe, bounded protocol, forced cleanup,
+  independent worker deadline. In-memory execution remains test-only.
+- **Operational blockers:** Docker engine/image and Ollama/model unavailable.
+  WSL 2 exists; its Ubuntu and docker-desktop distributions were stopped. No
+  installation, WSL startup, system modification or model download was performed.
+- **Limitations:** Docker Desktop mount translation and cgroup compatibility need
+  actual validation; source inspection and fake transport tests do not establish
+  isolation. Mutable base image at build time; Docker daemon/host admins trusted.
+- **Dependencies and handoff:** No Python dependency changes. Follow
+  [worker operations](WORKER_OPERATIONS.md) for exact setup/build/test commands.
+  Phase 3 requires explicit authorization; insert authorization at ToolDispatcher
+  before isolated execution and preserve all readiness gates.
+
 ## Later phases
 
-Phases 2–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md) and have not been authorized or implemented.
+Phases 3–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md) and have not been authorized or implemented.

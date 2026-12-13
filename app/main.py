@@ -17,7 +17,9 @@ from app.agent.ollama_adapter import OllamaModelAdapter
 from app.agent.service import AgentService
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
+from app.core.contracts import ChatMessage, ChatRole
 from app.tools.dispatcher import ToolDispatcher, UnavailableToolExecutor
+from app.tools.isolated_executor import IsolatedToolExecutor
 from app.tools.registry import ToolRegistry, create_default_registry
 from app.tools.session import SessionStore
 
@@ -60,6 +62,10 @@ def create_app(
     configure_logging(debug=app_settings.debug)
     adapter = model_adapter or OllamaModelAdapter(app_settings)
     registry: ToolRegistry = create_default_registry()
+    worker = IsolatedToolExecutor(
+        app_settings.sandbox_root_dir / "fixtures", app_settings.session_state_dir
+    )
+    owns_service = agent_service is None
     if agent_service is None:
         fixture_root = app_settings.sandbox_root_dir / "fixtures"
         sessions = SessionStore(fixture_root, app_settings.session_state_dir)
@@ -75,8 +81,30 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+        if owns_service:
+            await worker.initialize()
         if isinstance(adapter, OllamaModelAdapter):
             await adapter.start()
+            if owns_service and worker.available:
+                try:
+                    response = await adapter.generate(
+                        [
+                            ChatMessage(
+                                role=ChatRole.USER,
+                                content="Call read_file with resource_id company_policy.",
+                            )
+                        ],
+                        registry.definitions(),
+                    )
+                    application.state.native_tool_calling_verified = any(
+                        call.name == "read_file"
+                        and call.arguments == {"resource_id": "company_policy"}
+                        for call in response.tool_calls
+                    )
+                    if application.state.native_tool_calling_verified:
+                        dispatcher.set_executor(worker)
+                except Exception:
+                    logging.getLogger("app.worker").warning("model_tool_call_verification_failed")
         try:
             yield
         finally:
@@ -89,6 +117,8 @@ def create_app(
     application.state.model_adapter = adapter
     application.state.tool_registry = registry
     application.state.agent_service = agent_service
+    application.state.worker = worker
+    application.state.native_tool_calling_verified = False
     application.include_router(api_router)
 
     @application.exception_handler(HTTPException)

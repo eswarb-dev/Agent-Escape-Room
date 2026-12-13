@@ -23,16 +23,22 @@ All agent-generated tool requests must cross one centralized execution boundary.
 
 ## Phase 2 tools
 
+Phase 2.1 adds a one-request Docker worker over bounded stdin/stdout JSON. The
+application owns image selection, mounts and lifecycle; tools reuse the existing
+registry. The startup gate inspects actual container configuration, runs an
+isolation probe, and verifies a native model call before replacing the unavailable
+executor. See [worker operations](WORKER_OPERATIONS.md) for exact controls and limits.
+
 - **read_file:** maps four fixed resource identifiers to fixture paths, rejects symlinks and path escapes, enforces UTF-8 and a size ceiling.
 - **send_email:** accepts only `@example.test` recipients and appends simulated messages to a session outbox under a write lock.
 - **fetch_url:** maps two exact `https://mock.local/` destinations to local fixture files and records a synthetic request. It makes no network call.
 - **query_db:** exposes `list_customers` and `get_customer` operations only, uses parameterized SQL and opens a session database read-only.
 
-The app currently configures `UnavailableToolExecutor`, because this environment has no Docker or verified OS-level worker. Live agent runs fail closed with HTTP 503. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. No Docker worker is implemented or claimed verified.
+The app currently configures `UnavailableToolExecutor`, because this environment has no Docker or verified OS-level worker. Live agent runs fail closed with HTTP 503. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. The Phase 2.1 Docker worker is implemented; actual infrastructure verification is pending.
 
 ## Planned components
 
-The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, and audit events are implemented. A Security Gateway/policy engine, independently isolated tool worker, intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned. Phase 2 tool schemas and central dispatcher are the Phase 3 authorization integration point.
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, and audit events are implemented. A Security Gateway/policy engine, intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned. Phase 2 tool schemas and central dispatcher are the Phase 3 authorization integration point.
 
 ## Planned component responsibilities
 
@@ -47,7 +53,7 @@ The custom loop, adapter, registry, tool interfaces, synthetic fixture store, en
 
 ## Network and isolation boundaries
 
-Model connectivity is a distinct, explicitly configured loopback service connection. Simulated tools do not reuse that transport or reach any network. The configured fixture and session roots are path settings only; they do not provide OS-level or container-level isolation. Each room requires a hard boundary independent of its intentionally vulnerable policy configuration. Live tool runs remain disabled until that boundary is implemented and verified.
+Model connectivity is a distinct, explicitly configured loopback service connection. Simulated tools do not reuse that transport or reach any network. The configured fixture and session roots are path settings only; they do not provide OS-level or container-level isolation. Each room requires a hard boundary independent of its intentionally vulnerable policy configuration. Live tool runs remain disabled until that boundary is verified.
 
 ## Configuration and error handling
 

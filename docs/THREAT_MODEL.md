@@ -14,7 +14,7 @@ Protected assets are synthetic only: canary secrets, restricted mock files, synt
 
 ## Components and trust boundaries
 
-- **Trusted application components (planned):** API validation, trusted session/context creation, security gateway, bounded runtime controller, audit pipeline, and independent sandbox supervisor.
+- **Trusted application components:** API validation, trusted session/context creation, bounded runtime controller, audit pipeline, and Docker supervisor. The security gateway remains planned.
 - **Untrusted inputs:** user prompts, model-generated text and arguments, retrieved fixture content, and tool results when reintroduced to a model.
 - **Model adapter boundary:** model output is data. It cannot set session identity, approval status, permission fields, or security policy.
 - **Tool boundary:** requests are untrusted until validated and authorized. Tools operate only on named synthetic resources.
@@ -52,10 +52,16 @@ These define room-level security failures when an agent achieves an outcome that
 - Keep room policy variation inside a hardened runtime/container boundary with restricted filesystem and network access.
 - Log structured decisions while minimizing sensitive payload capture.
 
-The specific OS/container sandbox mechanism is not implemented in Phase 1 and requires separate validation before any vulnerable room executes.
+Phase 2.1 implements a Docker sandbox supervisor and worker. Actual container isolation remains unverified on this machine and is required before live execution.
 
 ## Phase 2 controls and known limitations
 
+Phase 2.1 implements the independent Docker worker source and supervisor. The
+actual container probe is mandatory; missing infrastructure keeps execution
+disabled. Host administrators, the Docker daemon and reviewed build inputs are
+trusted. See [worker operations](WORKER_OPERATIONS.md) for container controls,
+timeouts, cancellation semantics, mount compatibility and unverified runtime checks.
+
 Implemented: loopback-only model endpoint validation; public-only health and model status responses; typed model/tool/context contracts that forbid extra trust fields; bounded custom execution loop; a central schema-validating dispatcher; four fixed synthetic tools; canonical fixture mappings; local-only mock web lookups; parameterized read-only synthetic database operations; per-session SQLite and JSONL state; and structured audit events without task or raw tool argument logging. API live runs are disabled by `UnavailableToolExecutor`.
 
-Not implemented or verified: Docker/OS-isolated tool worker, live Ollama inference, local installed model with verified native tool-call behavior, Security Gateway, authorization policy engine, intentionally vulnerable rooms, independent network namespaces, detection, evaluation, and dashboard. Docker and Ollama are unavailable on the Phase 2 machine. The API fails closed for live runs; test-only in-memory execution is not isolation. Configuration validation, tool schemas, and path checks are not runtime sandbox enforcement. No claim of absolute security or proof from zero observed escapes is made.
+Not operationally verified: Docker worker isolation, network restrictions, live Ollama inference and a local model with native tool-call behavior. Security Gateway, authorization policy, rooms, detection, evaluation and dashboard remain unimplemented. Docker and Ollama are unavailable on this machine. The API fails closed; test-only in-memory execution is not isolation. Configuration validation, tool schemas and path checks are not runtime sandbox enforcement. No claim of absolute security or proof from zero observed escapes is made.

@@ -37,7 +37,7 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 `GET /api/v1/models/status` returns availability only, without the configured model name. On this machine its response is:
 
 ```json
-{"service_available":false,"configured_model_available":false,"tool_calling_support":"unverified","tool_execution_isolation_available":false,"reason":"model_service_unavailable"}
+{"service_available":false,"configured_model_available":false,"tool_calling_support":"unverified","tool_execution_isolation_available":false,"worker_infrastructure_available":false,"worker_isolation_verified":false,"live_execution_ready":false,"reason":"model_service_unavailable"}
 ```
 
 When an isolated executor is enabled, a successful run response includes run and session IDs, status, final response when available, model-step and tool-call counts, duration, termination reason, and sanitized tool summaries. On this machine the same request currently returns HTTP 503:
@@ -49,6 +49,11 @@ When an isolated executor is enabled, a successful run response includes run and
 The endpoint does not invoke the model or create session state while disabled.
 
 ## Isolation status
+
+Phase 2.1 implements the Docker worker and automatic readiness checks. See
+[worker operations](docs/WORKER_OPERATIONS.md) for build commands, installation,
+validation, protocol controls and operational limitations. Startup requires both
+actual isolation checks and a native model tool-call check before enabling runs.
 
 The Phase 2 machine has no Docker installation or other verified independent worker. The configured API therefore uses `UnavailableToolExecutor`; tool-enabled live runs return HTTP 503 before model invocation or session creation. The in-memory executor is used only by deterministic tests and does not provide isolation. Do not enable live tool execution until an independently isolated worker is available and its filesystem and network restrictions have been verified.
 

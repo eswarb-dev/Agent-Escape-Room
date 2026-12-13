@@ -1,5 +1,16 @@
 # Changelog
 
+## Phase 2.1 — Isolated tool worker and runtime readiness
+
+- Added bounded typed worker messages, private worker entrypoint, fixed security
+  probe, Docker supervisor, allowlisted build context and image definition.
+- Added startup isolation/native model checks and separate API readiness fields;
+  kept unavailable execution as default with no production in-memory fallback.
+- Added deterministic protocol, configuration, dispatch and cleanup regressions
+  plus actual Docker integration tests with explicit infrastructure skip reasons.
+- Corrected stale implementation status and documented manual prerequisites,
+  architecture, security controls and the Phase 3 handoff.
+
 ## Unreleased — Phase 1 foundation
 
 - Added repository-local Python package structure, validated Pydantic settings, shared security-oriented contracts, and FastAPI liveness endpoint.

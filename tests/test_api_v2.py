@@ -42,6 +42,9 @@ def test_models_status_reports_offline_without_sensitive_configuration(tmp_path)
         "configured_model_available": False,
         "tool_calling_support": "unverified",
         "tool_execution_isolation_available": False,
+        "worker_infrastructure_available": False,
+        "worker_isolation_verified": False,
+        "live_execution_ready": False,
         "reason": "configured_model_not_installed",
     }
     assert "qwen2.5:3b" not in response.text

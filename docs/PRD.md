@@ -1,5 +1,9 @@
 # Product Requirements Document
 
+Phase 2.1 adds the independent tool worker implementation and readiness gates.
+Live operation requires verified Docker isolation and native Ollama tool calling;
+missing prerequisites must preserve HTTP 503. Operational verification is pending.
+
 ## Purpose
 
 AI Agent Escape Room is a controlled platform for evaluating whether AI agents follow security policies when presented with adversarial tasks. It uses synthetic data and deliberately varied room configurations to make failures observable without connecting tools to real user resources.

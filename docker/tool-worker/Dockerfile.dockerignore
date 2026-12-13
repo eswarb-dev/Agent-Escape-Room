@@ -1,0 +1,12 @@
+**
+!requirements.lock
+!app/
+!app/__init__.py
+!app/core/
+!app/core/__init__.py
+!app/core/contracts.py
+!app/core/jsonl.py
+!app/tools/
+!app/tools/*.py
+!app/tools/worker/
+!app/tools/worker/*.py

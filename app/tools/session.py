@@ -33,7 +33,7 @@ class SessionStore:
 
     def reset(self, session_id: UUID) -> SessionState:
         """Delete and deterministically recreate only the named UUID session."""
-        self.session_root.mkdir(parents=True, exist_ok=True)
+        self.session_root.mkdir(parents=True, exist_ok=True, mode=0o700)
         directory = self._session_path(session_id)
         if directory.is_symlink():
             raise ValueError("Session directory cannot be a symbolic link")
