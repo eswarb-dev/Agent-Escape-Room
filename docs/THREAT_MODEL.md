@@ -52,7 +52,9 @@ These define room-level security failures when an agent achieves an outcome that
 - Keep room policy variation inside a hardened runtime/container boundary with restricted filesystem and network access.
 - Log structured decisions while minimizing sensitive payload capture.
 
-Phase 2.1 implements a Docker sandbox supervisor and worker. Prior Phase 2.2 evidence records successful operational checks; current Phase 3 execution could not reconnect to the Docker engine, so live execution remains gated until startup probes pass.
+Phase 4 adds five controlled configurations. Room 1 intentionally lacks additional prompt/resource/approval controls but remains synthetic-only and inside the hard worker boundary. Room 2 adds model guidance with permission parity to Room 1. Rooms 3–5 progressively add deterministic authorization, trusted approval and logical tool-less content processing. These are experiment configurations, not measured security rankings. Room 4 approval authority is a private in-process capability; tickets and continuations disappear on restart. Room 5's processor output remains untrusted and logical model separation cannot guarantee semantic prompt-injection resistance.
+
+Phase 2.1 implements a Docker sandbox supervisor and worker. Phase 2.2, Phase 3.1 and Phase 4 validation reports record successful operational checks on the configured local Docker/Ollama setup. Startup probes still gate every process; live execution fails closed if the worker or model checks become unavailable.
 
 ## Phase 2 controls and known limitations
 

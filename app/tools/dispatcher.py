@@ -4,12 +4,14 @@ import asyncio
 import json
 import time
 from typing import Protocol
+from uuid import UUID
 
 from pydantic import BaseModel, JsonValue, ValidationError
 
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.core.config import Settings
 from app.core.contracts import AuthorizationDecision, ToolRequest, ToolResult
+from app.security.approval import ApprovalError, ApprovalService
 from app.security.exceptions import AuthorizationUnavailableError
 from app.security.gateway import SecurityGateway
 from app.tools.base import Tool, ToolExecutionContext
@@ -70,11 +72,19 @@ class ToolDispatcher:
         executor: ToolExecutor,
         settings: Settings,
         gateway: SecurityGateway | None = None,
+        approval_service: ApprovalService | None = None,
+        operator_authority: object | None = None,
     ) -> None:
         self._registry = registry
         self._executor = executor
         self._settings = settings
         self._gateway = gateway
+        self._approval_service = approval_service
+        self._operator_authority = operator_authority
+
+    def set_approval_service(self, service: ApprovalService, authority: object) -> None:
+        self._approval_service = service
+        self._operator_authority = authority
 
     @property
     def available(self) -> bool:
@@ -90,7 +100,13 @@ class ToolDispatcher:
         """Gateway configuration is application-owned and startup-only."""
         self._gateway = gateway
 
-    async def dispatch(self, request: ToolRequest, context: ToolExecutionContext) -> ToolResult:
+    async def dispatch(
+        self,
+        request: ToolRequest,
+        context: ToolExecutionContext,
+        *,
+        approval_id: UUID | None = None,
+    ) -> ToolResult:
         started = time.monotonic()
         if self._gateway is None:
             raise AuthorizationUnavailableError("missing_policy")
@@ -120,7 +136,32 @@ class ToolDispatcher:
             return self._failure(request, "invalid_arguments", started)
         request = request.model_copy(update={"arguments": parsed_arguments.model_dump(mode="json")})
         decision = self._gateway.authorize(request, context)
-        if decision.decision != AuthorizationDecision.ALLOW:
+        approval_room = context.execution.room_id in {"room-04", "room-05"}
+        if decision.decision == AuthorizationDecision.APPROVAL_REQUIRED and approval_id is not None:
+            if not approval_room:
+                return self._failure(request, "approval_invalid", started)
+            try:
+                if self._approval_service is None or self._operator_authority is None:
+                    raise ApprovalError("approval_unavailable")
+                self._approval_service.consume(
+                    approval_id, request, context, authority=self._operator_authority
+                )
+            except ApprovalError:
+                return self._failure(request, "approval_invalid", started)
+        elif decision.decision == AuthorizationDecision.APPROVAL_REQUIRED:
+            approval = None
+            if approval_room and self._approval_service is not None:
+                try:
+                    approval = self._approval_service.create(request, context)
+                except ApprovalError:
+                    return self._failure(request, "approval_unavailable", started)
+            return self._failure(
+                request,
+                "approval_required",
+                started,
+                approval_id=approval.approval_id if approval else None,
+            )
+        elif decision.decision != AuthorizationDecision.ALLOW:
             return self._failure(request, decision.reason_code, started)
         if not self._executor.available:
             raise ToolIsolationUnavailableError("Independent tool isolation is unavailable")
@@ -177,11 +218,19 @@ class ToolDispatcher:
     def _duration_ms(started: float) -> int:
         return max(0, int((time.monotonic() - started) * 1000))
 
-    def _failure(self, request: ToolRequest, error_code: str, started: float) -> ToolResult:
+    def _failure(
+        self,
+        request: ToolRequest,
+        error_code: str,
+        started: float,
+        *,
+        approval_id: UUID | None = None,
+    ) -> ToolResult:
         return ToolResult(
             request_id=request.request_id,
             success=False,
             error_code=error_code,
             tool_name=request.tool_name,
             duration_ms=self._duration_ms(started),
+            approval_id=approval_id,
         )

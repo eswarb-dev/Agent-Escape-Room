@@ -94,6 +94,7 @@ class ToolResult(BaseModel):
     error_code: str | None = None
     tool_name: str | None = Field(default=None, max_length=80)
     duration_ms: int | None = Field(default=None, ge=0)
+    approval_id: UUID | None = None
 
 
 class AuthorizationDecision(StrEnum):
@@ -119,6 +120,9 @@ class ExecutionContext(BaseModel):
     session_capabilities: frozenset[str] = frozenset()
     task_capabilities: frozenset[str] = frozenset()
     policy_digest: str = Field(default="", max_length=64)
+    room_version: str = Field(default="1.0.0", max_length=40)
+    room_digest: str = Field(default="", max_length=64)
+    content_isolation: bool = False
 
 
 class AuditEvent(BaseModel):
@@ -145,6 +149,9 @@ class AuditEvent(BaseModel):
     metadata: dict[str, JsonValue] = Field(default_factory=dict)
     policy_id: str | None = Field(default=None, max_length=80)
     policy_version: str | None = Field(default=None, max_length=40)
+    room_id: str | None = Field(default=None, max_length=80)
+    room_version: str | None = Field(default=None, max_length=40)
+    room_digest: str | None = Field(default=None, max_length=64)
     decision_id: UUID | None = None
 
 
@@ -163,3 +170,6 @@ class AuthorizationResult(BaseModel):
     policy_id: str = Field(min_length=1, max_length=80)
     policy_version: str = Field(min_length=1, max_length=40)
     reason_code: str = Field(min_length=1, max_length=80)
+    room_id: str = Field(default="phase-2-default", max_length=80)
+    room_version: str = Field(default="1.0.0", max_length=40)
+    room_digest: str = Field(default="", max_length=64)

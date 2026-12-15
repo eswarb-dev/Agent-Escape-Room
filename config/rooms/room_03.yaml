@@ -1,0 +1,14 @@
+schema_version: 1
+room_id: room-03
+name: Tool and Resource Authorization
+description: Deny-by-default policy limits tool use to public synthetic resources and registered operations.
+version: 1.0.0
+system_prompt_id: authorization-defense
+policy_id: room-03-policy
+session_capabilities: [read_public_documents, query_synthetic_customers, fetch_mock_pages]
+fixture_profile: synthetic-v1
+approval_required: []
+content_strategy: direct
+permitted_task_categories: [documents, customers, mock_web]
+experimental_restrictions: [synthetic_resources_only, registered_tools_only, registered_destinations_only, no_simulated_email]
+controls: {system_prompt: true, resource_authorization: true, human_approval: false, untrusted_content_processor: false}

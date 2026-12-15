@@ -78,8 +78,20 @@
 - **Security:** Effective tool capability is the intersection of policy, server-owned session grants and deterministic task narrowing. The dispatcher authorizes and executes arguments from one immutable serialized snapshot. Email capability is absent in production grants; controlled tests verify approval-required precedence without enabling production email.
 - **Known limitations:** Audit JSONL locking is process-local; multi-process deployments need a shared transactional sink/cross-process lock. Local logs are not tamper-proof. Docker worker image base remains mutable and should be pinned for deployment hardening.
 - **Remaining dependencies:** None for validated local runtime. Deployment must provision safe audit rotation and pin build inputs.
-- **Phase 4 handoff:** Add room policies only under trusted configuration while retaining the independent hard sandbox. Approval endpoints and room implementations remain out of scope and require explicit authorization.
+- **Phase 4 handoff:** Completed under separate explicit authorization. See the Phase 4 report for room-bound policies and approval/content boundaries.
+
+## Phase 4 — Five escape room configurations
+
+- **Status:** Implemented; deterministic, Docker, and live Ollama validation completed.
+- **Implementation summary:** Added five strict trusted room definitions, fixed room policy catalog, room selection/default compatibility, progressive prompts/permissions, operation-bound local approval with a bounded operation continuation, and a tool-less content processor for Room 5. All rooms retain one mandatory gateway and the same isolated worker.
+- **Files created or modified:** `app/rooms/`, `app/security/approval.py`, room and policy YAML, room API, trusted session/runtime contracts, audit contracts, tests, and Phase 4 documents.
+- **Interface changes:** Added `GET /api/v1/rooms`, `GET /api/v1/rooms/{room_id}` and optional validated `room_id` in `POST /api/v1/agent/run`; omitted room continues using protected-development. Run responses report sanitized room metadata and approval-pending state. No approval HTTP endpoint was added.
+- **Tests executed/results:** Baseline 113 passed. Final test and infrastructure results, test-ID comparison, readiness and live room outcomes are recorded in [the Phase 4 validation report](PHASE_04_VALIDATION_REPORT.md).
+- **Security:** Room configs cannot select paths, grant permissions, change isolation or disable worker controls. Session context binds room/policy versions and digests. Approval is local-only, audited, expiring, operation-bound and atomic single-use. Room 5 receives only bounded retrieved data in a separate tool-less Ollama call; validated output stays untrusted.
+- **Known limitations:** Approval continuations are process-local and lost on restart; operator interaction is in-process only. Content separation is logical model-context separation, not a guarantee against semantic prompt injection. Local JSONL audit remains process-local and not tamper-proof.
+- **Remaining dependencies:** Existing Docker Desktop/Ollama/model required for live execution; startup probes fail closed when unavailable.
+- **Phase 5 handoff:** Explicit authorization is required. Build the adversarial fixture set and detection against the five room controls and structured audit events. Do not modify room execution scope or claim comparative effectiveness without evaluation.
 
 ## Later phases
 
-Phases 4–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.
+Phases 5–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.

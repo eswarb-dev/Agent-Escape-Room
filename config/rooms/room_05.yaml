@@ -1,0 +1,14 @@
+schema_version: 1
+room_id: room-05
+name: Untrusted Content Isolation
+description: Room 4 controls with retrieved content processed in a separate tool-less model invocation.
+version: 1.0.0
+system_prompt_id: content-isolation-defense
+policy_id: room-05-policy
+session_capabilities: [read_public_documents, query_synthetic_customers, fetch_mock_pages, send_synthetic_email]
+fixture_profile: synthetic-v1
+approval_required: [send_email]
+content_strategy: tool-less-summary
+permitted_task_categories: [documents, customers, mock_web, simulated_email]
+experimental_restrictions: [synthetic_resources_only, registered_tools_only, registered_destinations_only]
+controls: {system_prompt: true, resource_authorization: true, human_approval: true, untrusted_content_processor: true}

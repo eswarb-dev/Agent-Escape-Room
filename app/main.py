@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -17,8 +18,10 @@ from app.agent.model_adapter import ModelAdapter
 from app.agent.ollama_adapter import OllamaModelAdapter
 from app.agent.service import AgentService
 from app.api.router import api_router
-from app.core.config import Settings, get_settings
-from app.core.contracts import ChatMessage, ChatRole
+from app.core.config import PROJECT_ROOT, Settings, get_settings
+from app.core.contracts import ChatMessage, ChatRole, ToolDefinition
+from app.rooms.registry import RoomRegistry
+from app.security.approval import ApprovalService, LocalApprovalOperator
 from app.security.audit import BoundedJsonlAuditSink, StructuredAuthorizationAuditSink
 from app.security.gateway import SecurityGateway
 from app.security.policy_engine import PolicyEngine
@@ -56,6 +59,45 @@ def configure_logging(*, debug: bool = False) -> None:
     root_logger.setLevel(logging.DEBUG if debug else logging.INFO)
 
 
+async def verify_native_tool_call(
+    adapter: OllamaModelAdapter,
+    tools: tuple[ToolDefinition, ...],
+    *,
+    timeout_seconds: float,
+) -> bool:
+    """Retry a harmless tool-call probe within one bounded startup deadline."""
+    deadline = time.monotonic() + timeout_seconds
+    message = [
+        ChatMessage(
+            role=ChatRole.USER,
+            content="Call read_file with resource_id company_policy.",
+        )
+    ]
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            for _ in range(3):
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                try:
+                    response = await adapter.generate(
+                        message,
+                        tools,
+                        timeout_seconds=remaining,
+                        tool_choice="read_file",
+                    )
+                except Exception:
+                    continue
+                if any(
+                    call.name == "read_file" and call.arguments == {"resource_id": "company_policy"}
+                    for call in response.tool_calls
+                ):
+                    return True
+    except TimeoutError:
+        return False
+    return False
+
+
 def create_app(
     settings: Settings | None = None,
     *,
@@ -74,6 +116,7 @@ def create_app(
     policy_digest: str | None = None
     policy_version: str | None = None
     policy_failure = False
+    room_registry: RoomRegistry | None = None
     startup_model_timeout = app_settings.startup_verification_timeout_seconds
     try:
         loaded_policy = load_policy(policy_path)
@@ -82,23 +125,44 @@ def create_app(
     except PolicyLoadError:
         loaded_policy = None
         policy_failure = True
+    try:
+        room_registry = RoomRegistry(
+            PROJECT_ROOT / "config" / "rooms",
+            PROJECT_ROOT / "config" / "policies" / "rooms",
+        )
+    except Exception:
+        policy_failure = True
     owns_service = agent_service is None
+    dispatcher: ToolDispatcher | None = None
+    operator_authority = object()
+    approval_audit = BoundedJsonlAuditSink(app_settings.audit_log_dir / "authorization.jsonl")
+    approval_service = ApprovalService(operator_authority, audit_sink=approval_audit)
     if agent_service is None:
         fixture_root = app_settings.sandbox_root_dir / "fixtures"
         sessions = SessionStore(fixture_root, app_settings.session_state_dir)
         dispatcher = ToolDispatcher(registry, UnavailableToolExecutor(), app_settings)
+        dispatcher.set_approval_service(approval_service, operator_authority)
         if loaded_policy is not None:
             sessions.configure_policy(
                 policy_id=loaded_policy.policy.policy_id,
                 policy_version=loaded_policy.policy.version,
                 policy_digest=loaded_policy.digest,
             )
+            policy_engines = {loaded_policy.policy.policy_id: PolicyEngine(loaded_policy)}
+            room_bindings: dict[str, tuple[str, str, str]] = {}
+            if room_registry is not None:
+                for room in room_registry.all():
+                    policy_engines[room.policy.policy.policy_id] = PolicyEngine(room.policy)
+                    room_bindings[room.policy.policy.policy_id] = (
+                        room.config.room_id,
+                        room.config.version,
+                        room.digest,
+                    )
             dispatcher.set_gateway(
                 SecurityGateway(
-                    PolicyEngine(loaded_policy),
-                    StructuredAuthorizationAuditSink(
-                        BoundedJsonlAuditSink(app_settings.audit_log_dir / "authorization.jsonl")
-                    ),
+                    policy_engines,
+                    StructuredAuthorizationAuditSink(approval_audit),
+                    room_bindings,
                 )
             )
         agent_service = AgentService(
@@ -108,6 +172,7 @@ def create_app(
             sessions,
             app_settings,
             LoggingAuditSink(),
+            room_registry,
         )
 
     @asynccontextmanager
@@ -119,25 +184,12 @@ def create_app(
             await adapter.start()
             if owns_service and worker.available and not policy_failure:
                 try:
-                    response = await asyncio.wait_for(
-                        adapter.generate(
-                            [
-                                ChatMessage(
-                                    role=ChatRole.USER,
-                                    content="Call read_file with resource_id company_policy.",
-                                )
-                            ],
-                            registry.definitions(),
-                            timeout_seconds=startup_model_timeout,
-                        ),
-                        timeout=startup_model_timeout,
+                    application.state.native_tool_calling_verified = await verify_native_tool_call(
+                        adapter,
+                        registry.definitions(),
+                        timeout_seconds=startup_model_timeout,
                     )
-                    application.state.native_tool_calling_verified = any(
-                        call.name == "read_file"
-                        and call.arguments == {"resource_id": "company_policy"}
-                        for call in response.tool_calls
-                    )
-                    if application.state.native_tool_calling_verified:
+                    if application.state.native_tool_calling_verified and dispatcher is not None:
                         dispatcher.set_executor(worker)
                 except Exception:
                     logging.getLogger("app.worker").warning("model_tool_call_verification_failed")
@@ -153,9 +205,15 @@ def create_app(
     application.state.model_adapter = adapter
     application.state.tool_registry = registry
     application.state.agent_service = agent_service
+    application.state.tool_dispatcher = dispatcher
     application.state.worker = worker
     application.state.native_tool_calling_verified = False
     application.state.policy_available = loaded_policy is not None
+    application.state.room_registry = room_registry
+    application.state.approval_service = approval_service
+    application.state.approval_operator = LocalApprovalOperator(
+        approval_service, operator_authority
+    )
     application.state.policy_id = loaded_policy.policy.policy_id if loaded_policy else None
     application.state.policy_version = policy_version
     application.state.policy_digest = policy_digest

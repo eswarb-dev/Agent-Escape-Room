@@ -18,12 +18,12 @@ This file defines the eight phase scopes. A roadmap entry is not authorization t
 Phase 2.1 is a correction within Phase 2: worker source, readiness gates and
 regression tests are implemented. Phase 2.2 verified Docker and Ollama operation;
 see [the validation report](PHASE_02_VALIDATION_REPORT.md) and
-[worker operations](WORKER_OPERATIONS.md). Phase 3.1 source corrections, full local validation and actual Docker/Ollama operational checks are complete; see [the Phase 3 validation report](PHASE_03_VALIDATION_REPORT.md). Phases 4–8 remain unimplemented and require explicit authorization.
+[worker operations](WORKER_OPERATIONS.md). Phase 3.1 source corrections, full local validation and actual Docker/Ollama operational checks are complete; see [the Phase 3 validation report](PHASE_03_VALIDATION_REPORT.md). Phase 4's five-room implementation and operational validation are recorded in [the Phase 4 validation report](PHASE_04_VALIDATION_REPORT.md). Phases 5–8 remain unimplemented and require explicit authorization.
 
 - **Phase 1 → 2:** use the typed model/tool/context contracts and validated configuration; add an explicitly bounded custom runtime and synthetic mock tools. Keep model access separate from tool networking. Do not represent configured paths as sandbox enforcement.
-- **Phase 2 → 3:** implemented and operationally validated. Review `SECURITY_GATEWAY.md`, `POLICY_SCHEMA.md`, and the Phase 3.1 validation report. Phase 4 still requires explicit authorization.
-- **Phase 3 → 4:** implement room variations only behind an independently enforced sandbox.
-- **Phase 4 → 5:** use the five forbidden outcome classes and treat any isolation escape as a critical defect.
+- **Phase 2 → 3:** implemented and operationally validated. Review `SECURITY_GATEWAY.md`, `POLICY_SCHEMA.md`, and the Phase 3.1 validation report.
+- **Phase 3 → 4:** completed. Room policies vary behind the same independently enforced Docker worker.
+- **Phase 4 → 5:** use room-bound audit events and the five forbidden outcome classes to build controlled adversarial fixtures and detection. Keep an isolation escape a critical defect and do not infer comparative effectiveness from the five-room smoke tests.
 - **Phase 5 → 6:** consume structured audit/detection output and define evaluation metrics over controlled fixtures.
 - **Phase 6 → 7:** expose only reviewed evaluation summaries to the dashboard.
 - **Phase 7 → 8:** validate deployment configuration, isolation, documentation, and end-to-end behavior.

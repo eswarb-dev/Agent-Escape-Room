@@ -15,9 +15,30 @@ from app.tools.base import ToolExecutionContext
 
 
 class SecurityGateway:
-    def __init__(self, engine: PolicyEngine, audit: AuthorizationAuditSink) -> None:
-        self._engine = engine
+    def __init__(
+        self,
+        engine: PolicyEngine | dict[str, PolicyEngine],
+        audit: AuthorizationAuditSink,
+        room_bindings: dict[str, tuple[str, str, str]] | None = None,
+    ) -> None:
+        self._engines = (
+            engine if isinstance(engine, dict) else {engine.loaded.policy.policy_id: engine}
+        )
         self._audit = audit
+        self._room_bindings = room_bindings or {}
+
+    def _engine(self, context: ToolExecutionContext) -> PolicyEngine:
+        engine = self._engines.get(context.execution.policy_id)
+        if engine is None:
+            raise ValueError("invalid_policy")
+        binding = self._room_bindings.get(context.execution.policy_id)
+        if binding is not None and binding != (
+            context.execution.room_id,
+            context.execution.room_version,
+            context.execution.room_digest,
+        ):
+            raise ValueError("invalid_room_context")
+        return engine
 
     @property
     def available(self) -> bool:
@@ -25,7 +46,7 @@ class SecurityGateway:
 
     def authorize(self, request: ToolRequest, context: ToolExecutionContext) -> AuthorizationResult:
         try:
-            decision = self._engine.evaluate(request, context)
+            decision = self._engine(context).evaluate(request, context)
             status = decision.decision.value
             try:
                 self._audit.record_authorization(decision, status=status)
@@ -59,7 +80,7 @@ class SecurityGateway:
     def reject(
         self, request: ToolRequest, context: ToolExecutionContext, reason_code: str
     ) -> AuthorizationResult:
-        result = self._engine.rejection(request, context, reason_code)
+        result = self._engine(context).rejection(request, context, reason_code)
         try:
             self._audit.record_authorization(
                 result, status="invalid" if reason_code == "invalid_arguments" else "denied"
@@ -77,8 +98,8 @@ class SecurityGateway:
                 context,
                 status=status,
                 duration_ms=duration_ms,
-                policy_id=self._engine.loaded.policy.policy_id,
-                policy_version=self._engine.loaded.policy.version,
+                policy_id=self._engine(context).loaded.policy.policy_id,
+                policy_version=self._engine(context).loaded.policy.version,
             )
         except Exception as exc:
             raise AuditOutcomeUnavailableError(status) from exc

@@ -21,6 +21,7 @@ class AgentRunRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     task: str = Field(min_length=1, max_length=16_000)
+    room_id: str | None = Field(default=None, pattern=r"^room-0[1-5]$")
 
     @field_validator("task")
     @classmethod
@@ -56,7 +57,12 @@ async def run_agent(request: Request, payload: AgentRunRequest) -> AgentRunResul
             },
         )
     try:
-        return await service.run(payload.task)
+        return await service.run(payload.task, payload.room_id)
+    except ValueError:
+        return JSONResponse(
+            status_code=404,
+            content={"error": {"code": "room_not_found", "message": "Room was not found."}},
+        )
     except (ToolIsolationUnavailableError, AuthorizationUnavailableError):
         return JSONResponse(
             status_code=503,

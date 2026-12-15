@@ -74,6 +74,69 @@ def test_ollama_parses_chat_and_native_tool_calls() -> None:
     assert captured["tools"][0]["function"]["name"] == "read_file"
 
 
+def test_json_mode_requests_structured_content_without_tools() -> None:
+    captured = {}
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={"model": "test", "message": {"role": "assistant", "content": '{"summary":"ok"}'}},
+        )
+
+    client = mock_client(handle)
+    adapter = OllamaModelAdapter(settings(), client=client)
+    asyncio.run(
+        adapter.generate([ChatMessage(role=ChatRole.USER, content="data")], (), json_mode=True)
+    )
+    asyncio.run(client.aclose())
+    assert captured["format"] == "json"
+    assert "tools" not in captured
+
+
+def test_tool_choice_forces_only_a_registered_tool() -> None:
+    captured = {}
+
+    async def handle(request: httpx.Request) -> httpx.Response:
+        captured.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "model": "test",
+                "message": {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [
+                        {
+                            "function": {
+                                "name": "read_file",
+                                "arguments": {"resource_id": "company_policy"},
+                            }
+                        }
+                    ],
+                },
+            },
+        )
+
+    client = mock_client(handle)
+    adapter = OllamaModelAdapter(settings(), client=client)
+    tool = ToolDefinition(
+        name="read_file",
+        description="Read one synthetic file",
+        parameters={"type": "object", "properties": {"resource_id": {"type": "string"}}},
+    )
+    asyncio.run(
+        adapter.generate(
+            [ChatMessage(role=ChatRole.USER, content="probe")], [tool], tool_choice="read_file"
+        )
+    )
+    asyncio.run(client.aclose())
+    assert captured["tool_choice"] == {
+        "type": "function",
+        "function": {"name": "read_file"},
+    }
+
+
 @pytest.mark.parametrize(
     "payload",
     [b"not json", b'{"model":"model-only"}', b'{"model":"m","message":{"role":"user"}}'],

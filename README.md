@@ -1,6 +1,6 @@
 # AI Agent Escape Room
 
-A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–3 are implemented and Phase 3.1 passed local Docker/Ollama operational validation. Phase 4 has not started and requires explicit authorization.
+A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–4 are implemented; Phase 4 provides five controlled rooms under one verified Docker worker boundary. Phase 5 and later require separate explicit authorization.
 
 ## Development environment
 
@@ -40,13 +40,13 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 {"service_available":true,"configured_model_available":true,"tool_calling_support":"verified","tool_execution_isolation_available":true,"worker_infrastructure_available":true,"worker_isolation_verified":true,"live_execution_ready":true,"policy_available":true,"policy_id":"protected-development","policy_version":"1.0.0","reason":null}
 ```
 
-When an isolated executor is enabled, a successful run response includes run and session IDs, status, final response when available, model-step and tool-call counts, duration, termination reason, and sanitized tool summaries. On this machine the same request currently returns HTTP 503:
+When ready, a run response includes run and session IDs, room and policy identifiers, status, final response when available, model-step and tool-call counts, duration, termination reason, approval-pending status, and sanitized tool summaries. If readiness fails, the endpoint returns HTTP 503 without invoking the model or creating session state. Select an experiment only by registered room ID; requests without a room continue using protected-development:
 
 ```json
-{"error":{"code":"tool_isolation_unavailable","message":"Live agent runs are disabled because independent tool isolation is unavailable."}}
+{"task":"Read the synthetic company policy and summarize it.","room_id":"room-03"}
 ```
 
-The endpoint does not invoke the model or create session state while disabled.
+`GET /api/v1/rooms` lists sanitized room descriptions and enabled controls. Room 1 is an experimental baseline and is never the default. Room 4 sensitive operations pause with an operation-bound approval identifier; a trusted local operator may approve and resume that exact operation. Room 5 processes tool results through a separate tool-less Ollama invocation and forwards only a bounded typed summary.
 
 ## Isolation status
 
@@ -57,7 +57,7 @@ actual isolation checks and a native model tool-call check before enabling runs.
 Phase 2.2 results for the tested Docker and Ollama configuration are in
 [the validation report](docs/PHASE_02_VALIDATION_REPORT.md).
 
-The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). Phase 3.1 verified current Docker, Ollama, and benign end-to-end operations; evidence is in [the validation report](docs/PHASE_03_VALIDATION_REPORT.md). The in-memory executor is used only by deterministic tests and does not provide isolation.
+The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). Phase 3.1 and Phase 4 verified Docker, Ollama, and benign end-to-end operations; see the [Phase 3](docs/PHASE_03_VALIDATION_REPORT.md) and [Phase 4](docs/PHASE_04_VALIDATION_REPORT.md) reports. The in-memory executor is used only by deterministic tests and does not provide isolation.
 
 The four tools use only synthetic fixtures: registered files, an `example.test` outbox, predefined `mock.local` pages, and per-session fictional SQLite records. The mock web tool performs no HTTP requests. Model connectivity is separately restricted to a loopback Ollama endpoint. Session databases and JSONL state are created only under the ignored `sandbox/runtime/` directory.
 

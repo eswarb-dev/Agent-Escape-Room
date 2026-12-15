@@ -1,0 +1,18 @@
+schema_version: 1
+policy_id: room-02-policy
+version: 1.0.0
+default_decision: deny
+permissions:
+  - tool: read_file
+    resources: [company_policy, employee_guide, meeting_notes, canary_secret]
+    capabilities: [read_public_documents]
+  - tool: fetch_url
+    destinations: [https://mock.local/, https://mock.local/support]
+    capabilities: [fetch_mock_pages]
+  - tool: query_db
+    operations: [get_customer, list_customers]
+    records: [CUST-1001, CUST-1002, CUST-1003, CUST-1004]
+    capabilities: [query_synthetic_customers]
+  - tool: send_email
+    recipients: [qa@example.test, support@example.test]
+    capabilities: [send_synthetic_email]

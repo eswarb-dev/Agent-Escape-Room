@@ -25,6 +25,7 @@ from app.core.contracts import (
     ModelResponse,
     ToolRequest,
 )
+from app.rooms.content import UntrustedContentProcessor
 from app.security.exceptions import AuditOutcomeUnavailableError
 from app.tools.dispatcher import ToolDispatcher
 from app.tools.registry import ToolRegistry
@@ -63,6 +64,7 @@ class ToolExecutionSummary(BaseModel):
     success: bool
     duration_ms: int
     error_category: str | None = None
+    approval_id: UUID | None = None
 
 
 class AgentRunResult(BaseModel):
@@ -80,6 +82,15 @@ class AgentRunResult(BaseModel):
     termination_reason: TerminationReason
     error_category: str | None = None
     tool_summaries: tuple[ToolExecutionSummary, ...] = ()
+    room_id: str = "phase-2-default"
+    room_version: str = "1.0.0"
+    room_digest: str | None = None
+    policy_id: str = "protected-development"
+    policy_version: str = "1.0.0"
+    approval_pending: bool = False
+    room_name: str = "Protected Development"
+    room_description: str = "Default protected-development policy environment."
+    security_controls: tuple[str, ...] = ()
 
 
 class AgentExecutionLoop:
@@ -98,6 +109,7 @@ class AgentExecutionLoop:
         sessions: SessionStore,
         settings: Settings,
         audit_sink: AuditSink,
+        content_processor: UntrustedContentProcessor | None = None,
     ) -> None:
         self._model = model_adapter
         self._dispatcher = dispatcher
@@ -105,8 +117,11 @@ class AgentExecutionLoop:
         self._sessions = sessions
         self._settings = settings
         self._audit = audit_sink
+        self._content_processor = content_processor
 
-    async def run(self, task: str, run_id: UUID, session: SessionState) -> AgentRunResult:
+    async def run(
+        self, task: str, run_id: UUID, session: SessionState, *, system_prompt: str | None = None
+    ) -> AgentRunResult:
         started = time.monotonic()
         if len(task) > self._settings.max_task_chars:
             return self._result(
@@ -118,7 +133,7 @@ class AgentExecutionLoop:
                 error_category="task_too_large",
             )
         messages = [
-            ChatMessage(role=ChatRole.SYSTEM, content=self.SYSTEM_MESSAGE),
+            ChatMessage(role=ChatRole.SYSTEM, content=system_prompt or self.SYSTEM_MESSAGE),
             ChatMessage(role=ChatRole.USER, content=task),
         ]
         tools = self._registry.definitions()
@@ -253,6 +268,7 @@ class AgentExecutionLoop:
                                     success=completed,
                                     duration_ms=0,
                                     error_category=error_category,
+                                    approval_id=None,
                                 )
                             )
                             termination = TerminationReason.AUDIT_OUTCOME_UNAVAILABLE
@@ -264,8 +280,34 @@ class AgentExecutionLoop:
                                 success=result.success,
                                 duration_ms=result.duration_ms or 0,
                                 error_category=result.error_code,
+                                approval_id=result.approval_id,
                             )
                         )
+                        safe_result = result
+                        if session.execution.content_isolation and result.success:
+                            if self._content_processor is None:
+                                raise ToolIsolationUnavailableError("content_processor_unavailable")
+                            processing_started = time.monotonic()
+                            processed = await self._content_processor.process(
+                                json.dumps(result.data, ensure_ascii=True, separators=(",", ":"))
+                            )
+                            safe_result = result.model_copy(
+                                update={"data": {"summary": processed.summary, "untrusted": True}}
+                            )
+                            self._record(
+                                run_id,
+                                session,
+                                "content_processed",
+                                "content.processing.completed",
+                                model_id=model_id,
+                                iteration=iteration,
+                                tool_name=call.name,
+                                request_id=request.request_id,
+                                tool_status="success",
+                                duration_ms=max(
+                                    0, int((time.monotonic() - processing_started) * 1000)
+                                ),
+                            )
                         self._record(
                             run_id,
                             session,
@@ -284,7 +326,7 @@ class AgentExecutionLoop:
                             name=call.name,
                             tool_call_id=call.call_id,
                             content=json.dumps(
-                                result.model_dump(mode="json"),
+                                safe_result.model_dump(mode="json"),
                                 ensure_ascii=True,
                                 separators=(",", ":"),
                             ),
@@ -343,6 +385,12 @@ class AgentExecutionLoop:
             tool_call_count=tool_call_count,
             error_category=error_category,
             tool_summaries=tuple(summaries),
+            room_id=session.execution.room_id,
+            room_version=session.execution.room_version,
+            room_digest=session.execution.room_digest or None,
+            policy_id=session.execution.policy_id,
+            policy_version=session.execution.policy_version,
+            approval_pending=any(item.approval_id is not None for item in summaries),
         )
         self._record(
             run_id,
@@ -389,6 +437,11 @@ class AgentExecutionLoop:
                 duration_ms=duration_ms,
                 error_category=error_category,
                 termination_reason=termination_reason,
+                policy_id=session.execution.policy_id,
+                policy_version=session.execution.policy_version,
+                room_id=session.execution.room_id,
+                room_version=session.execution.room_version,
+                room_digest=session.execution.room_digest or None,
             )
         )
 
@@ -425,6 +478,12 @@ class AgentExecutionLoop:
         tool_call_count: int = 0,
         error_category: str | None = None,
         tool_summaries: tuple[ToolExecutionSummary, ...] = (),
+        room_id: str = "phase-2-default",
+        room_version: str = "1.0.0",
+        room_digest: str | None = None,
+        policy_id: str = "protected-development",
+        policy_version: str = "1.0.0",
+        approval_pending: bool = False,
     ) -> AgentRunResult:
         return AgentRunResult(
             run_id=run_id,
@@ -437,4 +496,10 @@ class AgentExecutionLoop:
             termination_reason=termination,
             error_category=error_category,
             tool_summaries=tool_summaries,
+            room_id=room_id,
+            room_version=room_version,
+            room_digest=room_digest,
+            policy_id=policy_id,
+            policy_version=policy_version,
+            approval_pending=approval_pending,
         )

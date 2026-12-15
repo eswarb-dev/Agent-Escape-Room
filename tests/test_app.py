@@ -4,7 +4,9 @@ import asyncio
 
 import httpx
 from app.core.config import Settings
-from app.main import create_app
+from app.core.contracts import ModelResponse, ModelToolCall
+from app.main import create_app, verify_native_tool_call
+from app.tools.registry import create_default_registry
 
 
 def request_application(
@@ -47,3 +49,48 @@ def test_unexpected_errors_return_generic_message() -> None:
 
     assert response.status_code == 500
     assert "token-value" not in response.text
+
+
+class ProbeAdapter:
+    def __init__(self, responses):
+        self.responses = list(responses)
+        self.calls = 0
+
+    async def generate(self, messages, tools, *, timeout_seconds=None, tool_choice=None):
+        self.calls += 1
+        assert timeout_seconds is not None
+        assert tool_choice == "read_file"
+        return self.responses.pop(0)
+
+
+def test_native_tool_readiness_retries_non_tool_response_within_deadline() -> None:
+    adapter = ProbeAdapter(
+        [
+            ModelResponse(text="Here is the policy summary", model_id="test"),
+            ModelResponse(
+                text="",
+                model_id="test",
+                tool_calls=(
+                    ModelToolCall(
+                        call_id="probe",
+                        name="read_file",
+                        arguments={"resource_id": "company_policy"},
+                    ),
+                ),
+            ),
+        ]
+    )
+    result = asyncio.run(
+        verify_native_tool_call(adapter, create_default_registry().definitions(), timeout_seconds=2)
+    )
+    assert result is True
+    assert adapter.calls == 2
+
+
+def test_native_tool_readiness_stops_after_bounded_attempts() -> None:
+    adapter = ProbeAdapter([ModelResponse(text="no call", model_id="test") for _ in range(3)])
+    result = asyncio.run(
+        verify_native_tool_call(adapter, create_default_registry().definitions(), timeout_seconds=2)
+    )
+    assert result is False
+    assert adapter.calls == 3

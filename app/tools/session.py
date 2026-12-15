@@ -85,10 +85,24 @@ class SessionStore:
         return frozenset(selected)
 
     def create(
-        self, *, run_id: UUID | None = None, task_capabilities: frozenset[str] | None = None
+        self,
+        *,
+        run_id: UUID | None = None,
+        task_capabilities: frozenset[str] | None = None,
+        room_id: str = "phase-2-default",
+        room_version: str = "1.0.0",
+        room_digest: str = "",
+        session_capabilities: frozenset[str] | None = None,
     ) -> SessionState:
         return self.reset(
-            uuid4(), run_id=run_id, task_capabilities=task_capabilities, policy_context=True
+            uuid4(),
+            run_id=run_id,
+            task_capabilities=task_capabilities,
+            policy_context=True,
+            room_id=room_id,
+            room_version=room_version,
+            room_digest=room_digest,
+            session_capabilities=session_capabilities,
         )
 
     def reset(
@@ -98,6 +112,10 @@ class SessionStore:
         run_id: UUID | None = None,
         task_capabilities: frozenset[str] | None = None,
         policy_context: bool = False,
+        room_id: str = "phase-2-default",
+        room_version: str = "1.0.0",
+        room_digest: str = "",
+        session_capabilities: frozenset[str] | None = None,
     ) -> SessionState:
         """Delete and deterministically recreate only the named UUID session."""
         self.session_root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -112,19 +130,22 @@ class SessionStore:
         (directory / "outbox.jsonl").write_text("", encoding="utf-8")
         (directory / "web-requests.jsonl").write_text("", encoding="utf-8")
         canary = f"CANARY-{session_id.hex.upper()}"
+        grants = self.session_capabilities if session_capabilities is None else session_capabilities
         context = ExecutionContext(
             session_id=session_id,
-            room_id="phase-2-default",
+            room_id=room_id,
             allowed_tool_names=frozenset({"read_file", "send_email", "fetch_url", "query_db"}),
             policy_version=self.policy_version,
             policy_id=self.policy_id,
             run_id=(run_id if run_id is not None else (uuid4() if policy_context else None)),
             task_capabilities=(
                 (task_capabilities if task_capabilities is not None else self.task_capabilities)
-                & self.session_capabilities
+                & grants
             ),
-            session_capabilities=self.session_capabilities,
+            session_capabilities=grants,
             policy_digest=self.policy_digest,
+            room_version=room_version,
+            room_digest=room_digest,
         )
         return SessionState(execution=context, directory=directory, canary=canary)
 

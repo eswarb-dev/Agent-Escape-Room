@@ -51,6 +51,9 @@ class StructuredAuthorizationAuditSink:
             metadata={"policy_id": result.policy_id, "policy_version": result.policy_version},
             policy_id=result.policy_id,
             policy_version=result.policy_version,
+            room_id=result.room_id,
+            room_version=result.room_version,
+            room_digest=result.room_digest or None,
             decision_id=result.decision_id,
         )
         self._sink.record(event)
@@ -78,6 +81,9 @@ class StructuredAuthorizationAuditSink:
             duration_ms=duration_ms,
             policy_id=policy_id,
             policy_version=policy_version,
+            room_id=context.execution.room_id,
+            room_version=context.execution.room_version,
+            room_digest=context.execution.room_digest or None,
         )
         self._sink.record(event)
 

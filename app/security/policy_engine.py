@@ -24,6 +24,9 @@ class PolicyEngine:
             tool_name=request.tool_name,
             policy_id=policy.policy_id,
             policy_version=policy.version,
+            room_id=execution.room_id,
+            room_version=execution.room_version,
+            room_digest=execution.room_digest,
         )
         try:
             if request.tool_name == "query_db" and request.arguments.get("operation") not in {
@@ -147,4 +150,7 @@ class PolicyEngine:
             policy_version=self.loaded.policy.version,
             decision=AuthorizationDecision.DENY,
             reason_code=reason_code,
+            room_id=execution.room_id,
+            room_version=execution.room_version,
+            room_digest=execution.room_digest,
         )

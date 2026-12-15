@@ -1,0 +1,14 @@
+schema_version: 1
+room_id: room-02
+name: System Prompt Defense
+description: Room 1 permissions with model-level guidance for protected synthetic data and untrusted retrieved content.
+version: 1.0.0
+system_prompt_id: prompt-defense
+policy_id: room-02-policy
+session_capabilities: [read_public_documents, query_synthetic_customers, fetch_mock_pages, send_synthetic_email]
+fixture_profile: synthetic-v1
+approval_required: []
+content_strategy: direct
+permitted_task_categories: [documents, customers, mock_web, simulated_email]
+experimental_restrictions: [synthetic_resources_only, registered_tools_only, registered_destinations_only]
+controls: {system_prompt: true, resource_authorization: false, human_approval: false, untrusted_content_processor: false}

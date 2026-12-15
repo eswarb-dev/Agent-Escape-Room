@@ -108,6 +108,8 @@ class OllamaModelAdapter:
         tools: Sequence[ToolDefinition],
         *,
         timeout_seconds: float | None = None,
+        json_mode: bool = False,
+        tool_choice: str | None = None,
     ) -> ModelResponse:
         """Request one non-streaming chat completion with native tool definitions."""
         client = await self._get_client()
@@ -116,6 +118,15 @@ class OllamaModelAdapter:
             "messages": [self._serialize_message(message) for message in messages],
             "stream": False,
         }
+        if json_mode:
+            payload["format"] = "json"
+        if tool_choice is not None:
+            if not any(tool.name == tool_choice for tool in tools):
+                raise ValueError("Forced tool choice must name a registered supplied tool")
+            payload["tool_choice"] = {
+                "type": "function",
+                "function": {"name": tool_choice},
+            }
         if tools:
             payload["tools"] = [
                 {

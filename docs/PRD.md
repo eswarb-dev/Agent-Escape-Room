@@ -54,3 +54,7 @@ Phase 1 establishes the package skeleton, typed settings, shared contracts, Fast
 ## Phase 2 delivered scope and current availability
 
 Phase 2 adds the asynchronous Ollama adapter, custom bounded execution loop, fixed four-tool registry/dispatcher, synthetic file/email/web/SQLite tools, deterministic session state, audit events, and three API routes. Phase 3 adds the trusted default-deny YAML policy, SecurityGateway, capability-scoped context, approval-required blocking, and mandatory structured authorization audit. Phase 3.1 hardened those boundaries and verified Docker/Ollama operations; see the Phase 3 validation report. The in-memory executor is test-only and is not an operational sandbox.
+
+## Phase 4 — controlled rooms
+
+The local research API provides five application-registered synthetic rooms with progressive model and policy controls. Requests without a room selection retain the protected-development defaults. Rooms 1–2 share experimental permissions to isolate the system-prompt comparison; Room 3 applies narrower deterministic tool/resource rules; Room 4 adds local operation-bound approval; Room 5 adds tool-less processing for retrieved data. Every room uses the same central dispatcher and independent Docker worker. See [Escape Rooms](ESCAPE_ROOMS.md), [the security matrix](ROOM_SECURITY_MATRIX.md), and the Phase 4 validation report. Phases 5–8 remain separate, unauthorized work until explicitly approved.

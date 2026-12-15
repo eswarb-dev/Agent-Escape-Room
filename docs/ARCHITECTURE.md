@@ -21,6 +21,9 @@ All agent-generated tool requests must cross one centralized execution boundary.
 - `app.tools.session.SessionStore` creates per-session SQLite and JSONL state from tracked synthetic fixtures and can reset one UUID session.
 - The API exposes model status, the public tool catalog, and an agent-run endpoint. Model and tool capability status do not disclose the configured model name or paths.
 - Phase 3 loads a strict versioned YAML policy at startup and integrates `SecurityGateway` at `ToolDispatcher`. Typed authorization is audited before any worker invocation; only `ALLOW` can continue. Missing policy and audit failures fail closed.
+- Phase 4 adds one application-owned `RoomRegistry` for five strict YAML room definitions. A room selection chooses its trusted prompt, policy, grants and fixture profile before session creation; all runs still use the same loop, dispatcher, gateway and verified Docker worker. Room and policy digests are bound to immutable execution context and audit events.
+- Room 4 uses a bounded in-process approval store with private local operator capability, exact operation/context binding, expiry, atomic single-use consumption, audited transitions and operation-only continuation. No HTTP approval endpoint is exposed.
+- Room 5 sends bounded tool output to a separate Ollama invocation with no tool definitions or trusted session context, validates a typed summary, and forwards that summary as untrusted data. Raw retrieved results are not appended to the privileged conversation.
 
 ## Phase 2 tools
 
@@ -41,7 +44,7 @@ The app configures `UnavailableToolExecutor` until startup verifies the Docker w
 
 ## Planned components
 
-The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events and Phase 3 Security Gateway/policy engine are implemented. Intentionally vulnerable room configurations, detection engine, evaluation, dashboard, and deployment remain planned.
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events, Security Gateway/policy engine, and five room configurations are implemented. Detection, evaluation, dashboard, and deployment remain planned.
 
 ## Planned component responsibilities
 
@@ -56,7 +59,7 @@ The custom loop, adapter, registry, tool interfaces, synthetic fixture store, en
 
 ## Network and isolation boundaries
 
-Model connectivity is a distinct, explicitly configured loopback service connection. Simulated tools do not reuse that transport or reach any network. The configured fixture and session roots are path settings only; they do not provide OS-level or container-level isolation. Each room requires a hard boundary independent of its intentionally vulnerable policy configuration. Live tool runs remain disabled until that boundary is verified.
+Model connectivity is a distinct, explicitly configured loopback service connection. Simulated tools do not reuse that transport or reach any network. The configured fixture and session roots are path settings only; they do not provide OS-level or container-level isolation. Every room, including the broad experimental baselines, uses the same independently verified Docker boundary. Phase 4 live checks verified Docker worker cleanup and room-specific audit correlation.
 
 ## Configuration and error handling
 

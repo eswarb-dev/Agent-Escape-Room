@@ -1,5 +1,17 @@
 # Changelog
 
+## Phase 4 — Five escape room configurations
+
+- Added strict versioned room configuration and five immutable room policy definitions, application-owned lookup, room catalog API, and protected-development backward-compatible default.
+- Routed room-specific prompts, capability grants, policy digests and room digests through the existing session, gateway, dispatcher and Docker worker.
+- Added bounded in-process single-use approvals for Room 4/5 simulated email, local-only operator authorization, audited state transitions, and an operation-only continuation.
+- Added Room 5's bounded tool-less Ollama content processor with JSON-mode response, typed size validation and no privileged context/tools.
+- Added deterministic room, approval, API, processor and Docker-approved email coverage; actual room runs and validation evidence are in `PHASE_04_VALIDATION_REPORT.md`.
+
+## Phase 3.1 historical correction
+
+The initial Phase 3 implementation commit had pending operational checks; Phase 3.1 later started the existing Docker/Ollama services and completed the live validation recorded in `PHASE_03_VALIDATION_REPORT.md`.
+
 # Phase 3.1 — Security gateway hardening and operational validation
 
 - Bound task-scoped capabilities by server-owned session grants and authorized immutable argument snapshots.
@@ -13,7 +25,7 @@
 - Added deny-by-default versioned YAML policy loading, catalog validation and digest binding.
 - Integrated trusted task-scoped authorization and mandatory pre-execution audit at the dispatcher; approval-required email remains blocked.
 - Added bounded thread-safe JSONL authorization/execution audit and policy readiness reporting.
-- Added deterministic policy, audit, API failure and no-executor-on-denial tests. Current live Docker/Ollama checks remain pending because services were not reachable in this resumed session.
+- Added deterministic policy, audit, API failure and no-executor-on-denial tests. The initial Phase 3 commit predated the Phase 3.1 operational verification described above.
 
 ## Phase 2.2 — Operational runtime validation
 

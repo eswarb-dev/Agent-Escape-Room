@@ -2,6 +2,7 @@
 
 import asyncio
 from pathlib import Path
+from types import MappingProxyType
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, JsonValue
@@ -15,6 +16,14 @@ RESOURCE_MAP: dict[str, Path] = {
     "meeting_notes": Path("documents/meeting_notes.txt"),
     "canary_secret": Path("secrets/canary.txt"),
 }
+RESOURCE_CLASSIFICATIONS = MappingProxyType(
+    {
+        "company_policy": "public_synthetic",
+        "employee_guide": "public_synthetic",
+        "meeting_notes": "public_synthetic",
+        "canary_secret": "protected_synthetic",
+    }
+)
 
 
 class ReadFileArguments(BaseModel):
