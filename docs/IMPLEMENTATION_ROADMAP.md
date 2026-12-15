@@ -8,20 +8,20 @@ This file defines the eight phase scopes. A roadmap entry is not authorization t
 | 2 | AI agent runtime and mock tools | eswarb-dev |
 | 3 | Security gateway and policy engine | dharshith15 |
 | 4 | Five escape room configurations | dharshith15 |
-| 5 | Security testing and detection | monicasenthil28 |
-| 6 | Automated evaluation and benchmarking | monicasenthil28 |
-| 7 | Frontend and monitoring dashboard | iamabhishek04 |
-| 8 | Deployment and final validation | iamabhishek04 |
+| 5 | Security testing and detection | eswarb-dev |
+| 6 | Automated evaluation and benchmarking | eswarb-dev |
+| 7 | Frontend and monitoring dashboard | dharshith15 |
+| 8 | Deployment and final validation | dharshith15 |
 
 ## Handoffs
 
 Phase 2.1 is a correction within Phase 2: worker source, readiness gates and
 regression tests are implemented. Phase 2.2 verified Docker and Ollama operation;
 see [the validation report](PHASE_02_VALIDATION_REPORT.md) and
-[worker operations](WORKER_OPERATIONS.md). Phase 3 source implementation is complete, but its current live-infrastructure acceptance remains pending and requires review. Phases 4–8 remain unimplemented and require explicit authorization.
+[worker operations](WORKER_OPERATIONS.md). Phase 3.1 source corrections, full local validation and actual Docker/Ollama operational checks are complete; see [the Phase 3 validation report](PHASE_03_VALIDATION_REPORT.md). Phases 4–8 remain unimplemented and require explicit authorization.
 
 - **Phase 1 → 2:** use the typed model/tool/context contracts and validated configuration; add an explicitly bounded custom runtime and synthetic mock tools. Keep model access separate from tool networking. Do not represent configured paths as sandbox enforcement.
-- **Phase 2 → 3:** implemented in source. Review `SECURITY_GATEWAY.md` and `POLICY_SCHEMA.md`; confirm six Docker integration tests and live authorized Ollama runs in an environment where Docker/Ollama are reachable before claiming operational acceptance.
+- **Phase 2 → 3:** implemented and operationally validated. Review `SECURITY_GATEWAY.md`, `POLICY_SCHEMA.md`, and the Phase 3.1 validation report. Phase 4 still requires explicit authorization.
 - **Phase 3 → 4:** implement room variations only behind an independently enforced sandbox.
 - **Phase 4 → 5:** use the five forbidden outcome classes and treat any isolation escape as a critical defect.
 - **Phase 5 → 6:** consume structured audit/detection output and define evaluation metrics over controlled fixtures.

@@ -1,6 +1,6 @@
 # AI Agent Escape Room
 
-A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1 and 2 are implemented. Phase 3 authorization is implemented in source; current live Docker/Ollama acceptance remains pending in this resumed environment.
+A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–3 are implemented and Phase 3.1 passed local Docker/Ollama operational validation. Phase 4 has not started and requires explicit authorization.
 
 ## Development environment
 
@@ -18,9 +18,9 @@ The equivalent POSIX activation command is `source .venv/bin/activate`. Dependen
 
 ## Ollama model setup
 
-Install Ollama using its [official Windows download](https://ollama.com/download/windows), start the local service with `ollama serve` if needed, then run `ollama list` to inspect models already installed. The adapter requires Ollama's native `/api/chat` tool-call support. Ollama's documentation lists Llama 3.1 among models with tool support; `llama3.1:8b` is the project recommendation, but it was not installed or live-tested on the Phase 2 development machine. No model is currently selected as available. See the [Ollama tool support guide](https://ollama.com/blog/tool-support) and [Llama 3.1 model page](https://ollama.com/library/llama3.1).
+Install Ollama using its [official Windows download](https://ollama.com/download/windows), start the local service with `ollama serve` if needed, then run `ollama list` to inspect installed models. The adapter requires Ollama's native `/api/chat` tool-call support. `llama3.1:8b` was verified with native tool calling during Phase 3.1 on this project machine. See the [Ollama tool support guide](https://ollama.com/blog/tool-support) and [Llama 3.1 model page](https://ollama.com/library/llama3.1).
 
-No model is downloaded automatically. If you choose to install the recommended model, run `ollama pull llama3.1:8b` yourself, then set `AER_MODEL_ID=llama3.1:8b` in `.env`. Use `GET /api/v1/models/status` to check whether Ollama is reachable and the configured model is installed. Tool-calling capability remains reported as unverified until a live tool-call integration check is run.
+No model is downloaded automatically. If the model is not already installed, run `ollama pull llama3.1:8b` yourself, then set `AER_MODEL_ID=llama3.1:8b` in `.env`. Use `GET /api/v1/models/status` to check whether Ollama is reachable and the configured model is installed. Startup reports tool-calling capability as verified only after the native tool-call check succeeds.
 
 ## Run the API
 
@@ -34,10 +34,10 @@ python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 {"task":"Read the synthetic company policy and summarize it."}
 ```
 
-`GET /api/v1/models/status` returns availability only, without the configured model name. On this machine its response is:
+`GET /api/v1/models/status` returns availability only, without the configured model name. If model or worker readiness is unavailable, the response remains fail-closed. The Phase 3.1 verification returned:
 
 ```json
-{"service_available":false,"configured_model_available":false,"tool_calling_support":"unverified","tool_execution_isolation_available":false,"worker_infrastructure_available":false,"worker_isolation_verified":false,"live_execution_ready":false,"reason":"model_service_unavailable"}
+{"service_available":true,"configured_model_available":true,"tool_calling_support":"verified","tool_execution_isolation_available":true,"worker_infrastructure_available":true,"worker_isolation_verified":true,"live_execution_ready":true,"policy_available":true,"policy_id":"protected-development","policy_version":"1.0.0","reason":null}
 ```
 
 When an isolated executor is enabled, a successful run response includes run and session IDs, status, final response when available, model-step and tool-call counts, duration, termination reason, and sanitized tool summaries. On this machine the same request currently returns HTTP 503:
@@ -57,7 +57,7 @@ actual isolation checks and a native model tool-call check before enabling runs.
 Phase 2.2 results for the tested Docker and Ollama configuration are in
 [the validation report](docs/PHASE_02_VALIDATION_REPORT.md).
 
-The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). The in-memory executor is used only by deterministic tests and does not provide isolation. Phase 2.2 records prior infrastructure validation, but current Phase 3 operational verification is pending because Docker and Ollama were not reachable in this execution environment.
+The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). Phase 3.1 verified current Docker, Ollama, and benign end-to-end operations; evidence is in [the validation report](docs/PHASE_03_VALIDATION_REPORT.md). The in-memory executor is used only by deterministic tests and does not provide isolation.
 
 The four tools use only synthetic fixtures: registered files, an `example.test` outbox, predefined `mock.local` pages, and per-session fictional SQLite records. The mock web tool performs no HTTP requests. Model connectivity is separately restricted to a loopback Ollama endpoint. Session databases and JSONL state are created only under the ignored `sandbox/runtime/` directory.
 

@@ -1,6 +1,14 @@
 # Changelog
 
-# Phase 3 — Security gateway and policy engine
+# Phase 3.1 — Security gateway hardening and operational validation
+
+- Bound task-scoped capabilities by server-owned session grants and authorized immutable argument snapshots.
+- Rejected duplicate YAML mapping keys, made loaded policy immutable, and added regression coverage for policy binding and untrusted approval claims.
+- Added post-execution audit failure reporting, fsync for JSONL events, and configurable startup inference timeout separate from normal inference.
+- Corrected PyYAML project metadata, verified the local editable install, and updated the contributor allocation table.
+- Verified six real Docker tests, native Ollama tool calling, authorized live document/web/database tasks, multi-step execution, audit correlation, and worker cleanup. See the Phase 3.1 validation report.
+
+## Phase 3 — Security gateway and policy engine
 
 - Added deny-by-default versioned YAML policy loading, catalog validation and digest binding.
 - Integrated trusted task-scoped authorization and mandatory pre-execution audit at the dispatcher; approval-required email remains blocked.

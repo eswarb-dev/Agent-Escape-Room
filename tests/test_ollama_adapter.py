@@ -151,3 +151,11 @@ def test_model_status_requires_exact_local_model_name() -> None:
     asyncio.run(client.aclose())
 
     assert status == (True, False, "configured_model_not_installed")
+
+
+def test_startup_verification_uses_separate_bounded_request_timeout() -> None:
+    adapter = OllamaModelAdapter(settings(model_request_timeout_seconds=30))
+    assert adapter._request_timeout().read == 30
+    assert adapter._request_timeout(180).read == 180
+    with pytest.raises(ValueError):
+        asyncio.run(adapter.generate([], [], timeout_seconds=301))

@@ -1,6 +1,7 @@
 """Typed authorization audit interface with fail-closed recording."""
 
 import json
+import os
 import threading
 from pathlib import Path
 from typing import Protocol
@@ -99,3 +100,4 @@ class BoundedJsonlAuditSink:
             with self.path.open("ab") as stream:
                 stream.write(payload)
                 stream.flush()
+                os.fsync(stream.fileno())

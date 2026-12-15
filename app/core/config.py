@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://127.0.0.1:11434"
     model_id: Annotated[str, Field(min_length=1, max_length=128)] = "llama3.1:8b"
     model_request_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0
+    startup_verification_timeout_seconds: Annotated[float, Field(ge=30, le=300)] = 180.0
     max_agent_steps: Annotated[int, Field(ge=1, le=100)] = 12
     max_total_tool_calls: Annotated[int, Field(ge=1, le=100)] = 24
     max_tool_calls_per_iteration: Annotated[int, Field(ge=1, le=4)] = 4

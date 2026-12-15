@@ -92,9 +92,20 @@ class ToolDispatcher:
 
     async def dispatch(self, request: ToolRequest, context: ToolExecutionContext) -> ToolResult:
         started = time.monotonic()
-        tool = self._registry.get(request.tool_name)
         if self._gateway is None:
             raise AuthorizationUnavailableError("missing_policy")
+        try:
+            encoded_arguments = json.dumps(
+                request.arguments, ensure_ascii=True, separators=(",", ":"), allow_nan=False
+            ).encode("utf-8")
+        except (TypeError, ValueError):
+            self._gateway.reject(request, context, "invalid_arguments")
+            return self._failure(request, "invalid_arguments", started)
+        if len(encoded_arguments) > self._settings.max_tool_argument_bytes:
+            self._gateway.reject(request, context, "invalid_arguments")
+            return self._failure(request, "arguments_too_large", started)
+        request = request.model_copy(update={"arguments": json.loads(encoded_arguments)})
+        tool = self._registry.get(request.tool_name)
         if tool is None:
             decision = self._gateway.reject(request, context, "unknown_tool")
             return self._failure(request, decision.reason_code, started)
@@ -103,16 +114,11 @@ class ToolDispatcher:
         if syntax_decision is not None:
             return self._failure(request, syntax_decision, started)
         try:
-            encoded_arguments = json.dumps(
-                request.arguments, ensure_ascii=True, separators=(",", ":"), allow_nan=False
-            ).encode("utf-8")
-            if len(encoded_arguments) > self._settings.max_tool_argument_bytes:
-                self._gateway.reject(request, context, "invalid_arguments")
-                return self._failure(request, "arguments_too_large", started)
             parsed_arguments = tool.argument_model.model_validate(request.arguments)
         except (ValidationError, TypeError, ValueError):
             self._gateway.reject(request, context, "invalid_arguments")
             return self._failure(request, "invalid_arguments", started)
+        request = request.model_copy(update={"arguments": parsed_arguments.model_dump(mode="json")})
         decision = self._gateway.authorize(request, context)
         if decision.decision != AuthorizationDecision.ALLOW:
             return self._failure(request, decision.reason_code, started)

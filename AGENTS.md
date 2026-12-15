@@ -23,8 +23,8 @@
 | --- | --- | --- |
 | 1–2 | `eswarb-dev` | `eswarbalu28@gmail.com` |
 | 3–4 | `dharshith15` | `dharshithmurugan1507@gmail.com` |
-| 5–6 | `monicasenthil28` | `nicasenthil28@gmail.com` |
-| 7–8 | `iamabhishek04` | `abhishekarockiaraja@gmail.com` |
+| 5–6 | `eswarb-dev` | `eswarbalu28@gmail.com` |
+| 7–8 | `dharshith15` | `dharshithmurugan1507@gmail.com` |
 
 ## Mandatory Git rules
 

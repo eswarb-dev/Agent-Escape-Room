@@ -37,7 +37,7 @@ Ollama `llama3.1:8b`; see [the validation report](PHASE_02_VALIDATION_REPORT.md)
 - **fetch_url:** maps two exact `https://mock.local/` destinations to local fixture files and records a synthetic request. It makes no network call.
 - **query_db:** exposes `list_customers` and `get_customer` operations only, uses parameterized SQL and opens a session database read-only.
 
-The app configures `UnavailableToolExecutor` until startup verifies the Docker worker and native model tool calling. Live agent runs fail closed with HTTP 503 otherwise. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. Current Phase 3 live infrastructure checks were unavailable; prior Phase 2.2 evidence remains historical.
+The app configures `UnavailableToolExecutor` until startup verifies the Docker worker and native model tool calling. Live agent runs fail closed with HTTP 503 otherwise. `InMemoryToolExecutor` exists for deterministic tests only; it is not isolation. Phase 3.1 verified the current worker and model startup gates; see the Phase 3 validation report for exact results.
 
 ## Planned components
 

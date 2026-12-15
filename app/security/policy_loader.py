@@ -1,7 +1,9 @@
 """Safe bounded YAML loading with catalog-bound identifiers."""
 
 import hashlib
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 from pydantic import ValidationError
@@ -27,10 +29,29 @@ class PolicyLoadError(ValueError):
     """Missing, invalid, oversized, or unsupported security policy."""
 
 
+class UniqueKeySafeLoader(yaml.SafeLoader):  # type: ignore[misc]
+    """Safe YAML loader rejecting duplicate keys instead of silently overwriting them."""
+
+
+def _construct_unique_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
+    mapping = {}
+    for key_node, value_node in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in mapping:
+            raise PolicyLoadError("policy_invalid")
+        mapping[key] = loader.construct_object(value_node, deep=deep)
+    return mapping
+
+
+UniqueKeySafeLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
+@dataclass(frozen=True, slots=True)
 class LoadedPolicy:
-    def __init__(self, policy: SecurityPolicy, digest: str) -> None:
-        self.policy = policy
-        self.digest = digest
+    policy: SecurityPolicy
+    digest: str
 
 
 def load_policy(path: Path) -> LoadedPolicy:
@@ -43,7 +64,7 @@ def load_policy(path: Path) -> LoadedPolicy:
         payload = path.read_bytes()
         if len(payload) > MAX_POLICY_BYTES:
             raise PolicyLoadError("policy_invalid")
-        value = yaml.safe_load(payload)
+        value = yaml.load(payload, Loader=UniqueKeySafeLoader)
         policy = SecurityPolicy.model_validate(value)
         _validate_catalog(policy)
         return LoadedPolicy(policy, hashlib.sha256(payload).hexdigest())

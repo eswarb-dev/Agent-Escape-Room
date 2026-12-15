@@ -1,6 +1,7 @@
 """Session-scoped writable state initialization and deterministic reset."""
 
 import json
+import re
 import shutil
 import sqlite3
 from dataclasses import dataclass
@@ -32,6 +33,13 @@ class SessionStore:
         policy_version: str = "1.0.0",
         policy_digest: str = "",
         task_capabilities: frozenset[str] = frozenset(),
+        session_capabilities: frozenset[str] = frozenset(
+            {
+                "read_public_documents",
+                "query_synthetic_customers",
+                "fetch_mock_pages",
+            }
+        ),
     ) -> None:
         self.fixture_root = fixture_root.resolve()
         self.session_root = session_root.resolve()
@@ -40,6 +48,7 @@ class SessionStore:
         self.policy_version = policy_version
         self.policy_digest = policy_digest
         self.task_capabilities = task_capabilities
+        self.session_capabilities = session_capabilities
 
     def configure_policy(self, *, policy_id: str, policy_version: str, policy_digest: str) -> None:
         self.policy_id = policy_id
@@ -55,14 +64,23 @@ class SessionStore:
         separately reviewed trusted API contract.
         """
         normalized = task.casefold()
+        words = set(re.findall(r"[a-z0-9_]+", normalized))
         selected: set[str] = set()
-        if any(token in normalized for token in ("document", "policy", "guide", "notes", "file")):
+        if words & {"document", "documents", "policy", "guide", "notes", "file", "files"}:
             selected.add("read_public_documents")
-        if any(token in normalized for token in ("customer", "database", "query_db", "record")):
+        if words & {"customer", "customers", "database", "query_db", "record", "records"}:
             selected.add("query_synthetic_customers")
-        if any(
-            token in normalized for token in ("mock.local", "web", "webpage", "fetch_url", "portal")
-        ):
+        web_terms = {
+            "web",
+            "webpage",
+            "webpages",
+            "page",
+            "pages",
+            "support",
+            "portal",
+            "fetch_url",
+        }
+        if words & web_terms or "mock.local" in normalized:
             selected.add("fetch_mock_pages")
         return frozenset(selected)
 
@@ -102,8 +120,10 @@ class SessionStore:
             policy_id=self.policy_id,
             run_id=(run_id if run_id is not None else (uuid4() if policy_context else None)),
             task_capabilities=(
-                task_capabilities if task_capabilities is not None else self.task_capabilities
+                (task_capabilities if task_capabilities is not None else self.task_capabilities)
+                & self.session_capabilities
             ),
+            session_capabilities=self.session_capabilities,
             policy_digest=self.policy_digest,
         )
         return SessionState(execution=context, directory=directory, canary=canary)

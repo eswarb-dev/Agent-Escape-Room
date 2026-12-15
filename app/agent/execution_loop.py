@@ -25,6 +25,7 @@ from app.core.contracts import (
     ModelResponse,
     ToolRequest,
 )
+from app.security.exceptions import AuditOutcomeUnavailableError
 from app.tools.dispatcher import ToolDispatcher
 from app.tools.registry import ToolRegistry
 from app.tools.session import SessionState, SessionStore
@@ -50,6 +51,7 @@ class TerminationReason(StrEnum):
     MODEL_ERROR = "model_error"
     TOOL_ISOLATION_UNAVAILABLE = "tool_isolation_unavailable"
     CONTEXT_SIZE_LIMIT = "context_size_limit"
+    AUDIT_OUTCOME_UNAVAILABLE = "audit_outcome_unavailable"
 
 
 class ToolExecutionSummary(BaseModel):
@@ -236,7 +238,26 @@ class AgentExecutionLoop:
                         request = ToolRequest(
                             request_id=uuid4(), tool_name=call.name, arguments=call.arguments
                         )
-                        result = await self._dispatcher.dispatch(request, session_context)
+                        try:
+                            result = await self._dispatcher.dispatch(request, session_context)
+                        except AuditOutcomeUnavailableError as exc:
+                            completed = exc.execution_status == "success"
+                            error_category = (
+                                "execution_succeeded_audit_unavailable"
+                                if completed
+                                else "execution_outcome_unavailable"
+                            )
+                            summaries.append(
+                                ToolExecutionSummary(
+                                    tool_name=call.name,
+                                    success=completed,
+                                    duration_ms=0,
+                                    error_category=error_category,
+                                )
+                            )
+                            termination = TerminationReason.AUDIT_OUTCOME_UNAVAILABLE
+                            status = RunStatus.FAILED
+                            break
                         summaries.append(
                             ToolExecutionSummary(
                                 tool_name=call.name,
@@ -280,6 +301,7 @@ class AgentExecutionLoop:
                     if termination in {
                         TerminationReason.REPEATED_TOOL_CALL,
                         TerminationReason.CONTEXT_SIZE_LIMIT,
+                        TerminationReason.AUDIT_OUTCOME_UNAVAILABLE,
                     }:
                         break
                 else:

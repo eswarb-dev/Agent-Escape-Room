@@ -10,6 +10,7 @@ def test_configuration_defaults_are_local_and_repository_anchored() -> None:
 
     assert settings.api_host == "127.0.0.1"
     assert settings.api_port == 8000
+    assert settings.startup_verification_timeout_seconds == 180.0
     assert settings.ollama_base_url == "http://127.0.0.1:11434"
     assert settings.sandbox_root_dir == PROJECT_ROOT / "sandbox"
     assert settings.audit_log_dir == PROJECT_ROOT / "logs"
@@ -26,6 +27,8 @@ def test_configuration_defaults_are_local_and_repository_anchored() -> None:
         ("ollama_base_url", "https://example.org/api"),
         ("ollama_base_url", "http://user:password@127.0.0.1:11434"),
         ("model_request_timeout_seconds", 0),
+        ("startup_verification_timeout_seconds", 29),
+        ("startup_verification_timeout_seconds", 301),
         ("max_agent_steps", 0),
         ("max_agent_steps", 101),
         ("model_id", "   "),

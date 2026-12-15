@@ -103,7 +103,11 @@ class OllamaModelAdapter:
         await self.aclose()
 
     async def generate(
-        self, messages: Sequence[ChatMessage], tools: Sequence[ToolDefinition]
+        self,
+        messages: Sequence[ChatMessage],
+        tools: Sequence[ToolDefinition],
+        *,
+        timeout_seconds: float | None = None,
     ) -> ModelResponse:
         """Request one non-streaming chat completion with native tool definitions."""
         client = await self._get_client()
@@ -124,9 +128,18 @@ class OllamaModelAdapter:
                 }
                 for definition in tools
             ]
+        request_deadline = (
+            self._settings.model_request_timeout_seconds
+            if timeout_seconds is None
+            else timeout_seconds
+        )
+        if request_deadline <= 0 or request_deadline > 300:
+            raise ValueError("Model request deadline is outside the allowed range")
         try:
-            async with asyncio.timeout(self._settings.model_request_timeout_seconds):
-                data = await self._post_json(client, "/api/chat", payload)
+            async with asyncio.timeout(request_deadline):
+                data = await self._post_json(
+                    client, "/api/chat", payload, timeout_seconds=request_deadline
+                )
         except asyncio.CancelledError:
             raise
         except TimeoutError as exc:
@@ -174,11 +187,16 @@ class OllamaModelAdapter:
         return self._client
 
     async def _post_json(
-        self, client: httpx.AsyncClient, path: str, payload: dict[str, Any]
+        self,
+        client: httpx.AsyncClient,
+        path: str,
+        payload: dict[str, Any],
+        *,
+        timeout_seconds: float | None = None,
     ) -> dict[str, Any]:
         try:
             async with client.stream(
-                "POST", path, json=payload, timeout=self._request_timeout()
+                "POST", path, json=payload, timeout=self._request_timeout(timeout_seconds)
             ) as response:
                 body = await self._read_bounded(response)
                 if response.status_code in {404, 503}:
@@ -233,8 +251,8 @@ class OllamaModelAdapter:
                 )
         return bytes(body)
 
-    def _request_timeout(self) -> httpx.Timeout:
-        seconds = self._settings.model_request_timeout_seconds
+    def _request_timeout(self, seconds: float | None = None) -> httpx.Timeout:
+        seconds = self._settings.model_request_timeout_seconds if seconds is None else seconds
         return httpx.Timeout(seconds, connect=min(5.0, seconds))
 
     @staticmethod

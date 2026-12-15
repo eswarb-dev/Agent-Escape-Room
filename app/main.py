@@ -74,7 +74,7 @@ def create_app(
     policy_digest: str | None = None
     policy_version: str | None = None
     policy_failure = False
-    startup_model_timeout = min(180.0, max(app_settings.model_request_timeout_seconds, 90.0))
+    startup_model_timeout = app_settings.startup_verification_timeout_seconds
     try:
         loaded_policy = load_policy(policy_path)
         policy_digest = loaded_policy.digest
@@ -128,6 +128,7 @@ def create_app(
                                 )
                             ],
                             registry.definitions(),
+                            timeout_seconds=startup_model_timeout,
                         ),
                         timeout=startup_model_timeout,
                     )

@@ -116,6 +116,7 @@ class ExecutionContext(BaseModel):
     policy_version: str = Field(min_length=1, max_length=40)
     policy_id: str = Field(default="protected-development", min_length=1, max_length=80)
     run_id: UUID | None = None
+    session_capabilities: frozenset[str] = frozenset()
     task_capabilities: frozenset[str] = frozenset()
     policy_digest: str = Field(default="", max_length=64)
 

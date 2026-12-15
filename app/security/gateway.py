@@ -6,7 +6,10 @@ from app.core.contracts import (
     ToolRequest,
 )
 from app.security.audit import AuthorizationAuditSink
-from app.security.exceptions import AuthorizationUnavailableError
+from app.security.exceptions import (
+    AuditOutcomeUnavailableError,
+    AuthorizationUnavailableError,
+)
 from app.security.policy_engine import PolicyEngine
 from app.tools.base import ToolExecutionContext
 
@@ -68,11 +71,14 @@ class SecurityGateway:
     def record_outcome(
         self, request: ToolRequest, context: ToolExecutionContext, status: str, duration_ms: int
     ) -> None:
-        self._audit.record_execution(
-            request,
-            context,
-            status=status,
-            duration_ms=duration_ms,
-            policy_id=self._engine.loaded.policy.policy_id,
-            policy_version=self._engine.loaded.policy.version,
-        )
+        try:
+            self._audit.record_execution(
+                request,
+                context,
+                status=status,
+                duration_ms=duration_ms,
+                policy_id=self._engine.loaded.policy.policy_id,
+                policy_version=self._engine.loaded.policy.version,
+            )
+        except Exception as exc:
+            raise AuditOutcomeUnavailableError(status) from exc

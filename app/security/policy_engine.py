@@ -57,6 +57,12 @@ class PolicyEngine:
                 return AuthorizationResult(
                     decision=AuthorizationDecision.DENY, reason_code="invalid_policy", **base
                 )
+            if not rule.capabilities <= execution.session_capabilities:
+                return AuthorizationResult(
+                    decision=AuthorizationDecision.DENY,
+                    reason_code="tool_not_permitted",
+                    **base,
+                )
             if not rule.capabilities <= execution.task_capabilities:
                 return AuthorizationResult(
                     decision=AuthorizationDecision.DENY, reason_code="task_scope_violation", **base

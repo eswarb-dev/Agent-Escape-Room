@@ -8,6 +8,10 @@ from uuid import uuid4
 import pytest
 from app.core.config import Settings
 from app.core.contracts import ToolRequest
+from app.security.audit import StructuredAuthorizationAuditSink
+from app.security.gateway import SecurityGateway
+from app.security.policy_engine import PolicyEngine
+from app.security.policy_loader import load_policy
 from app.tools.dispatcher import ToolDispatcher
 from app.tools.isolated_executor import IMAGE, IsolatedToolExecutor
 from app.tools.registry import create_default_registry
@@ -91,20 +95,49 @@ def test_actual_worker_independent_deadline(docker_worker):
     ],
 )
 def test_actual_tools_and_session_separation(docker_worker, name, arguments):
-    store = SessionStore(FIXTURE_ROOT, docker_worker.session_root)
-    first, second = store.create(), store.create()
+    settings = Settings(_env_file=None)
+    policy = load_policy(settings.policy_file)
+    store = SessionStore(
+        FIXTURE_ROOT,
+        docker_worker.session_root,
+        policy_id=policy.policy.policy_id,
+        policy_version=policy.policy.version,
+        policy_digest=policy.digest,
+    )
+    capability = {
+        "read_file": "read_public_documents",
+        "send_email": "send_synthetic_email",
+        "fetch_url": "fetch_mock_pages",
+        "query_db": "query_synthetic_customers",
+    }[name]
+    first = store.create(run_id=uuid4(), task_capabilities=frozenset({capability}))
+    second = store.create(run_id=uuid4(), task_capabilities=frozenset({capability}))
     second_before = {p.name: p.read_bytes() for p in second.directory.iterdir()}
-    dispatcher = ToolDispatcher(create_default_registry(), docker_worker, Settings(_env_file=None))
+    dispatcher = ToolDispatcher(
+        create_default_registry(),
+        docker_worker,
+        settings,
+        SecurityGateway(PolicyEngine(policy), StructuredAuthorizationAuditSink(_Events())),
+    )
     result = asyncio.run(
         dispatcher.dispatch(
             ToolRequest(request_id=uuid4(), tool_name=name, arguments=arguments),
             store.tool_context(first),
         )
     )
-    assert result.success
+    if name == "send_email":
+        assert not result.success and result.error_code == "tool_not_permitted"
+    else:
+        assert result.success
     assert second_before == {p.name: p.read_bytes() for p in second.directory.iterdir()}
     # Per-invocation cleanup must leave no named worker containers behind.
     containers = asyncio.run(
         docker_worker.runner.run(["ps", "-aq", "--filter", "name=aer-worker-"])
     )
     assert not containers.strip()
+
+
+class _Events:
+    def record(self, event):
+        self.events = getattr(self, "events", [])
+        self.events.append(event)

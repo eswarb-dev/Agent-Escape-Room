@@ -143,7 +143,7 @@ def test_repeated_tool_request_terminates_without_repeating_side_effect(tmp_path
     outboxes = list((tmp_path / "sessions").glob("*/outbox.jsonl"))
     assert len(outboxes) == 1
     assert len(outboxes[0].read_text(encoding="utf-8").splitlines()) == 0
-    assert result.tool_summaries[0].error_category == "task_scope_violation"
+    assert result.tool_summaries[0].error_category == "tool_not_permitted"
 
 
 def test_unknown_and_invalid_tool_calls_return_sanitized_results(tmp_path) -> None:

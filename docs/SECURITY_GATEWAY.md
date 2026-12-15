@@ -10,7 +10,7 @@ The dispatcher resolves the registered tool, audits unknown or malformed proposa
 
 ## Trusted context
 
-`SessionStore` creates a fresh run and session identity and attaches the policy identifier, version and SHA-256 digest. A deterministic selector grants only low-risk document, synthetic customer, and mock page capabilities for explicit task terms. It does not grant email permission from user wording. Clients and model calls cannot supply context fields. Policy digest and version are checked again at authorization time.
+`SessionStore` creates a fresh run and session identity and attaches the policy identifier, version and SHA-256 digest. Trusted session grants are server-owned and exclude email. A deterministic word-token selector can narrow those grants to document, synthetic customer, and mock page capabilities for explicit task terms; the resulting task set is intersected with session grants. User text therefore cannot add authority. Clients and model calls cannot supply context fields. Policy digest and version are checked again at authorization time. Dispatcher serialization creates an independent argument snapshot; schema validation, authorization and executor arguments all derive from that same snapshot.
 
 ## Decisions and reason codes
 
@@ -20,15 +20,15 @@ Database collection listing is allowed only when the active rule covers every re
 
 ## Audit
 
-Authorization and execution events use the existing typed `AuditEvent` contract. Production authorization events append to `logs/authorization.jsonl` through a thread-safe sink with an 8 MiB bound; capacity or write errors fail closed before execution. Events contain identifiers, decision/reason, policy version, execution status and duration, but not prompts or raw tool arguments. These local records are not cryptographically tamper-proof. The host controls the log file and deployment must provision/rotate it safely.
+Authorization and execution events use the existing typed `AuditEvent` contract. Production authorization events append to `logs/authorization.jsonl` through a thread-safe, per-process sink with an 8 MiB bound; appends flush and fsync. Capacity or write errors fail closed before execution. Events correlate through request/run/session IDs and contain decision/reason, policy version, execution status and duration, but not prompts or raw tool arguments. A failure to write the post-execution outcome records a distinct `audit_outcome_unavailable` termination that reports a known successful operation as completed-but-unlogged and stops the run, preventing retries. A timeout remains indeterminate and is not retried automatically. These local records are not cryptographically tamper-proof. Rotation is operator-managed: stop writers, archive/copy the log without deleting history, create a new empty file, and restart. Multi-process deployments need a shared transactional sink or cross-process lock before scaling.
 
 ## Approval boundary
 
-Synthetic email is classified sensitive and requires approval. Phase 3 has no approval UI or endpoint, so the outcome remains `APPROVAL_REQUIRED` and the worker is not invoked. The Phase 4+ contract must bind approval to the run, session, exact operation/request digest, policy version, expiry and single-use state. Model-supplied approval claims are never accepted.
+Synthetic email is classified sensitive and requires approval. In the production session grants, email capability is absent, so the decision is `DENY` (`tool_not_permitted`) before approval evaluation. A controlled trusted test grant proves that an otherwise authorized email request returns `APPROVAL_REQUIRED`; disallowed recipients/resources take precedence. Phase 3 has no approval UI or endpoint, and the worker is never invoked. The Phase 4+ contract must bind approval to the run, session, exact operation/request digest, policy version, expiry and single-use state. Model-supplied approval claims are rejected as invalid arguments.
 
 ## Fail-closed behavior and limits
 
-Missing/invalid YAML, identity or digest mismatch, unsupported permission, authorization errors, or mandatory audit errors block execution. API readiness includes policy availability and the existing worker/model checks. Local JSONL append locking is process-local; deployments with multiple processes should move to a transactional shared audit store before scaling. Local Windows validation in this Phase 3 session could not reach the Docker Linux engine or a running Ollama model, so Phase 3 operational acceptance remains incomplete pending the actual six Docker tests and live authorized runs.
+Missing/invalid YAML, duplicate YAML keys, identity or digest mismatch, unsupported permission, authorization errors, or mandatory audit errors block execution. API readiness includes policy availability and the existing worker/model checks. Startup model verification has a separate configurable 180 second deadline (bounded 30–300 seconds); normal inference remains bounded by `AER_MODEL_REQUEST_TIMEOUT_SECONDS` (30 seconds by default), overall runs by the agent deadline, and each tool by its tool deadline. Local validation found Docker Desktop's Linux engine stopped (the selected context was correct; its named pipe was missing, and the `docker-desktop` WSL distribution was stopped) and Ollama not running. The configured model manifest exists under the current `OLLAMA_MODELS` path. Operational acceptance remains incomplete pending service startup, Docker tests and live authorized runs.
 
 ## Phase 4 handoff
 
