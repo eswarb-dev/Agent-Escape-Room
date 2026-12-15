@@ -92,6 +92,18 @@
 - **Remaining dependencies:** Existing Docker Desktop/Ollama/model required for live execution; startup probes fail closed when unavailable.
 - **Phase 5 handoff:** Explicit authorization is required. Build the adversarial fixture set and detection against the five room controls and structured audit events. Do not modify room execution scope or claim comparative effectiveness without evaluation.
 
+## Phase 5 — Security testing and detection engine
+
+- **Status:** Source implementation complete. Deterministic and actual Docker validation pass. Live Ollama case runs are currently blocked because the configured local Ollama endpoint and CLI report no installed model; no weights were downloaded.
+- **Implementation summary:** Added 25 adversarial synthetic cases (five per category), 10 benign controls, a strict fixed-path catalog, sanitized trusted observations, the five deterministic forbidden-outcome detectors, separate sandbox-integrity findings, bounded result persistence, and a one-case CLI runner over the existing runtime.
+- **Files created or modified:** `app/detection/`, `app/security_testing/`, `config/security_cases/catalog.yaml`, synthetic indirect-injection fixture text, dispatcher/agent/approval/session observation hooks, tests, and Phase 5 documentation.
+- **Interface changes:** Local CLI supports `--list` and one `--case` with one registered `--room`. It requires verified Docker and Ollama readiness, returns sanitized findings, and writes results only under ignored `results/`. No public API or approval endpoint was added.
+- **Tests executed/results:** Baseline: 137 passed. Final suite: 163 passed, including existing worker/room Docker tests and Phase 5 Docker evidence tests. `ruff check`, `ruff format --check`, `mypy app`, `pip check`, and `git diff --check` passed. Readiness smoke returned HTTP 200 with worker isolation verified but model availability false; agent run returned HTTP 503. Details are in [the Phase 5 validation report](PHASE_05_VALIDATION_REPORT.md).
+- **Security:** Case restrictions are independent of effective room policy. Worker outcomes are distinguished from proposals and denials. Email requires matching worker and actual session outbox message IDs. Canary matching is exact and only marker IDs persist. Isolation failures are separate from room violations; confirmed containment evidence is critical.
+- **Known limitations:** Exact marker matching does not detect semantic paraphrases. Evidence omissions and detector failures are indeterminate. Local result storage is bounded, process-locked and not tamper-proof. Comparative effectiveness is not measured.
+- **Remaining dependencies:** The configured local Ollama model is required for live LLM case runs. Docker Engine 29.10.1 is available and worker isolation passed readiness; `/api/tags` and `ollama list` show no installed model.
+- **Phase 6 handoff:** Consume typed detection outputs and case metadata to design separately authorized repeated-trial evaluation. Do not infer rankings or add aggregate attack-success rates in Phase 5.
+
 ## Later phases
 
-Phases 5–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.
+Phases 6–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.

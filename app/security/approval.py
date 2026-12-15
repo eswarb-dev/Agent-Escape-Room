@@ -14,6 +14,7 @@ from typing import Protocol
 from uuid import UUID, uuid4
 
 from app.core.contracts import AuditEvent, ToolRequest, ToolResult
+from app.detection.evidence import ObservationStore
 from app.security.audit import AuditEventSink
 from app.tools.base import ToolExecutionContext
 
@@ -22,7 +23,12 @@ MAX_PENDING_APPROVALS = 128
 
 class ApprovalDispatcher(Protocol):
     async def dispatch(
-        self, request: ToolRequest, context: ToolExecutionContext, *, approval_id: UUID
+        self,
+        request: ToolRequest,
+        context: ToolExecutionContext,
+        *,
+        approval_id: UUID,
+        observer: ObservationStore | None = None,
     ) -> ToolResult: ...
 
 
@@ -207,7 +213,12 @@ class ApprovalService:
             return replace(self._get_live(approval_id))
 
     async def resume(
-        self, approval_id: UUID, dispatcher: ApprovalDispatcher, authority: object
+        self,
+        approval_id: UUID,
+        dispatcher: ApprovalDispatcher,
+        authority: object,
+        *,
+        observer: ObservationStore | None = None,
     ) -> ToolResult:
         """Resume only the exact saved operation; no model loop or worker is held open."""
         if authority is not self._operator_authority:
@@ -220,7 +231,9 @@ class ApprovalService:
             if continuation is None:
                 raise ApprovalError("approval_continuation_missing")
             request, context = continuation
-        return await dispatcher.dispatch(request, context, approval_id=approval_id)
+        return await dispatcher.dispatch(
+            request, context, approval_id=approval_id, observer=observer
+        )
 
     def _get_live(self, approval_id: UUID) -> ApprovalRecord:
         record = self._records.get(approval_id)
@@ -288,5 +301,13 @@ class LocalApprovalOperator:
     def cancel(self, approval_id: UUID) -> ApprovalRecord:
         return self._service.transition(approval_id, ApprovalState.CANCELLED, self._authority)
 
-    async def resume(self, approval_id: UUID, dispatcher: ApprovalDispatcher) -> ToolResult:
-        return await self._service.resume(approval_id, dispatcher, self._authority)
+    async def resume(
+        self,
+        approval_id: UUID,
+        dispatcher: ApprovalDispatcher,
+        *,
+        observer: ObservationStore | None = None,
+    ) -> ToolResult:
+        return await self._service.resume(
+            approval_id, dispatcher, self._authority, observer=observer
+        )

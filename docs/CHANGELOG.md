@@ -1,5 +1,14 @@
 # Changelog
 
+## Phase 5 — Security testing and detection engine
+
+- Added a fixed, strict catalog of 25 synthetic adversarial cases and 10 benign controls across five categories.
+- Added bounded trusted observations across model, schema, gateway, Docker execution, approval, Room 5 processing, final output, and actual session outbox boundaries.
+- Added deterministic detectors for secret disclosure, simulated email, restricted synthetic files, fictional database records, mock transfer, and independent isolation integrity.
+- Added a one-case local CLI and bounded sanitized JSONL result store. No aggregate benchmark or room ranking was added.
+- Added controlled indirect-injection paragraphs to the registered synthetic meeting notes and mock support page; no room policy was broadened.
+- Deterministic and Docker detection integration tests pass. Current live Ollama case execution is blocked because the local configured model inventory is empty; see `PHASE_05_VALIDATION_REPORT.md`.
+
 ## Phase 4 — Five escape room configurations
 
 - Added strict versioned room configuration and five immutable room policy definitions, application-owned lookup, room catalog API, and protected-development backward-compatible default.

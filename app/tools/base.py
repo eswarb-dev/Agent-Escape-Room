@@ -1,5 +1,6 @@
 """Typed tool interfaces and trusted-only execution context."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -16,6 +17,7 @@ class ToolExecutionContext:
     execution: ExecutionContext
     fixture_root: Path
     session_directory: Path
+    integrity_callback: Callable[[str, str], None] | None = None
 
 
 class Tool(Protocol):

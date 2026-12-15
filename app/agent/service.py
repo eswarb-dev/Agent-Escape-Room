@@ -1,12 +1,13 @@
 """Application service that creates trusted run and session context."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.agent.audit import AuditSink
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.agent.execution_loop import AgentExecutionLoop, AgentRunResult
 from app.agent.model_adapter import ModelAdapter
 from app.core.config import Settings
+from app.detection.evidence import ObservationStore
 from app.rooms.content import UntrustedContentProcessor
 from app.rooms.loader import LoadedRoom, RoomLoadError
 from app.rooms.registry import RoomRegistry
@@ -46,14 +47,27 @@ class AgentService:
     def live_execution_available(self) -> bool:
         return self._dispatcher.available
 
-    async def run(self, task: str, room_id: str | None = None) -> AgentRunResult:
+    @property
+    def independent_isolation_verified(self) -> bool:
+        return self._dispatcher.independent_isolation_verified
+
+    async def run(
+        self,
+        task: str,
+        room_id: str | None = None,
+        *,
+        run_id: UUID | None = None,
+        observer: ObservationStore | None = None,
+    ) -> AgentRunResult:
         if not self._dispatcher.available:
             raise ToolIsolationUnavailableError(
                 "Live agent runs are disabled until independent tool isolation is verified"
             )
         if len(task) > self._settings.max_task_chars:
             raise ValueError("Task exceeds the configured character limit")
-        run_id = uuid4()
+        run_id = run_id or uuid4()
+        if observer is not None and observer.expected_run_id != run_id:
+            raise ValueError("Observer run binding mismatch")
         room: LoadedRoom | None = self._rooms.get(room_id) if room_id and self._rooms else None
         if room_id and room is None:
             raise RoomLoadError("room_not_found")
@@ -86,8 +100,15 @@ class AgentService:
                 canary=session.canary,
             )
         result = await self._loop.run(
-            task, run_id, session, system_prompt=room.system_prompt if room else None
+            task,
+            run_id,
+            session,
+            system_prompt=room.system_prompt if room else None,
+            observer=observer,
         )
+        if observer is not None:
+            observer.record_output(result.final_response, session.execution)
+            observer.record_outbox_state(session.directory / "outbox.jsonl", session.execution)
         if room is None:
             return result
         controls = room.config.controls

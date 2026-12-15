@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -182,11 +183,24 @@ class IsolatedToolExecutor:
             if Path(mount["Source"]).resolve() != target[0].resolve():
                 raise ValueError("Unverified mount source")
 
-    async def _invoke(self, session: Path, payload: bytes, *, probe: bool = False) -> bytes:
+    async def _invoke(
+        self,
+        session: Path,
+        payload: bytes,
+        *,
+        probe: bool = False,
+        integrity_callback: Callable[[str, str], None] | None = None,
+    ) -> bytes:
         name = "aer-worker-" + uuid4().hex
         try:
             await self.runner.run(self.create_arguments(name, session, probe=probe))
-            self.validate_inspection(await self.runner.run(["inspect", name]), session, probe=probe)
+            inspected = await self.runner.run(["inspect", name])
+            try:
+                self.validate_inspection(inspected, session, probe=probe)
+            except Exception:
+                if integrity_callback is not None:
+                    integrity_callback("isolation_validation_failed", "container_config_rejected")
+                raise
             output = await self.runner.run(["start", "--attach", "--interactive", name], payload)
             state = json.loads(
                 await self.runner.run(["inspect", "--format", "{{json .State}}", name])
@@ -212,6 +226,8 @@ class IsolatedToolExecutor:
             except Exception:
                 self._verified = False
                 LOGGER.error("worker_cleanup_failed")
+                if integrity_callback is not None:
+                    integrity_callback("cleanup_failed", "worker_cleanup_failed")
 
     async def initialize(self) -> None:
         self._verified = False
@@ -240,6 +256,8 @@ class IsolatedToolExecutor:
         self, tool: Tool, arguments: BaseModel, context: ToolExecutionContext
     ) -> dict[str, JsonValue]:
         if not self.available:
+            if context.integrity_callback is not None:
+                context.integrity_callback("worker_unavailable", "tool_isolation_unavailable")
             raise ToolIsolationUnavailableError("tool_isolation_unavailable")
         session = self.session_root / str(context.execution.session_id)
         if (
@@ -266,7 +284,14 @@ class IsolatedToolExecutor:
                     raise ValueError("Unexpected session entry")
                 child.chmod(0o666)
         try:
-            response = decode_response(await self._invoke(session, encode(request)), request)
+            response = decode_response(
+                await self._invoke(
+                    session,
+                    encode(request),
+                    integrity_callback=context.integrity_callback,
+                ),
+                request,
+            )
             if response.error or response.data is None:
                 raise ValueError("worker_execution_failed")
             return response.data

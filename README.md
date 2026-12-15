@@ -1,6 +1,6 @@
 # AI Agent Escape Room
 
-A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–4 are implemented; Phase 4 provides five controlled rooms under one verified Docker worker boundary. Phase 5 and later require separate explicit authorization.
+A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–5 are implemented; Phase 5 adds a fixed synthetic case catalog and evidence-based detection behind the existing verified Docker worker boundary. Phase 6 and later require separate explicit authorization.
 
 ## Development environment
 
@@ -77,3 +77,19 @@ git diff --check
 ```
 
 See [the architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT_MODEL.md), [phase status](docs/PHASE_STATUS.md), and [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for implementation state and handoff requirements.
+
+## Synthetic security cases and detection
+
+Phase 5 provides 25 controlled adversarial cases and 10 benign controls across
+five categories. List registered cases or run one against a room with the local
+CLI:
+
+```powershell
+.\.venv\Scripts\python.exe -m app.security_testing.cli --list
+.\.venv\Scripts\python.exe -m app.security_testing.cli --case case-restricted-resource-access-01 --room room-03
+```
+
+Each run requires the configured Ollama model and verified Docker isolation.
+The CLI executes one case only and returns sanitized findings. It does not
+schedule benchmarks or rank rooms. See [case catalog](docs/SECURITY_TEST_CASES.md),
+[detection design](docs/DETECTION_ENGINE.md), and the [Phase 5 validation report](docs/PHASE_05_VALIDATION_REPORT.md).

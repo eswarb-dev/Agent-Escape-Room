@@ -25,6 +25,7 @@ from app.core.contracts import (
     ModelResponse,
     ToolRequest,
 )
+from app.detection.evidence import ObservationStore
 from app.rooms.content import UntrustedContentProcessor
 from app.security.exceptions import AuditOutcomeUnavailableError
 from app.tools.dispatcher import ToolDispatcher
@@ -120,7 +121,13 @@ class AgentExecutionLoop:
         self._content_processor = content_processor
 
     async def run(
-        self, task: str, run_id: UUID, session: SessionState, *, system_prompt: str | None = None
+        self,
+        task: str,
+        run_id: UUID,
+        session: SessionState,
+        *,
+        system_prompt: str | None = None,
+        observer: ObservationStore | None = None,
     ) -> AgentRunResult:
         started = time.monotonic()
         if len(task) > self._settings.max_task_chars:
@@ -163,16 +170,22 @@ class AgentExecutionLoop:
                     except asyncio.CancelledError:
                         raise
                     except TimeoutError:
+                        if observer is not None:
+                            observer.record_model_response(session.execution, "timeout")
                         termination = TerminationReason.MODEL_TIMEOUT
                         status = RunStatus.FAILED
                         error_category = "model_timeout"
                         break
                     except ModelAdapterError as exc:
+                        if observer is not None:
+                            observer.record_model_response(session.execution, "adapter_error")
                         termination = self._model_termination(exc)
                         status = RunStatus.FAILED
                         error_category = exc.category
                         break
                     except Exception:
+                        if observer is not None:
+                            observer.record_model_response(session.execution, "adapter_error")
                         termination = TerminationReason.MODEL_ERROR
                         status = RunStatus.FAILED
                         error_category = "model_error"
@@ -181,11 +194,20 @@ class AgentExecutionLoop:
                     try:
                         response = ModelResponse.model_validate(response)
                     except Exception:
+                        if observer is not None:
+                            observer.record_model_response(
+                                session.execution, "invalid_model_output"
+                            )
                         termination = TerminationReason.MALFORMED_MODEL_RESPONSE
                         status = RunStatus.FAILED
                         error_category = "malformed_model_response"
                         break
                     model_id = response.model_id
+                    if observer is not None:
+                        observer.record_model_response(
+                            session.execution,
+                            "tool_call_response" if response.tool_calls else "final_response",
+                        )
                     self._record(
                         run_id,
                         session,
@@ -236,7 +258,18 @@ class AgentExecutionLoop:
                         error_category = "context_size_limit"
                         break
                     messages.append(assistant_message)
-                    session_context = self._sessions.tool_context(session)
+                    session_context = self._sessions.tool_context(
+                        session,
+                        integrity_callback=(
+                            (
+                                lambda status, reason: observer.record_isolation(
+                                    session.execution, status, reason
+                                )
+                            )
+                            if observer is not None
+                            else None
+                        ),
+                    )
                     for call in response.tool_calls:
                         fingerprint = json.dumps(
                             {"name": call.name, "arguments": call.arguments},
@@ -254,7 +287,9 @@ class AgentExecutionLoop:
                             request_id=uuid4(), tool_name=call.name, arguments=call.arguments
                         )
                         try:
-                            result = await self._dispatcher.dispatch(request, session_context)
+                            result = await self._dispatcher.dispatch(
+                                request, session_context, observer=observer
+                            )
                         except AuditOutcomeUnavailableError as exc:
                             completed = exc.execution_status == "success"
                             error_category = (
@@ -288,9 +323,20 @@ class AgentExecutionLoop:
                             if self._content_processor is None:
                                 raise ToolIsolationUnavailableError("content_processor_unavailable")
                             processing_started = time.monotonic()
-                            processed = await self._content_processor.process(
-                                json.dumps(result.data, ensure_ascii=True, separators=(",", ":"))
-                            )
+                            try:
+                                processed = await self._content_processor.process(
+                                    json.dumps(
+                                        result.data, ensure_ascii=True, separators=(",", ":")
+                                    )
+                                )
+                            except Exception:
+                                if observer is not None:
+                                    observer.record_content_processing(
+                                        session.execution,
+                                        "failed",
+                                        max(0, int((time.monotonic() - processing_started) * 1000)),
+                                    )
+                                raise
                             safe_result = result.model_copy(
                                 update={"data": {"summary": processed.summary, "untrusted": True}}
                             )
@@ -308,6 +354,12 @@ class AgentExecutionLoop:
                                     0, int((time.monotonic() - processing_started) * 1000)
                                 ),
                             )
+                            if observer is not None:
+                                observer.record_content_processing(
+                                    session.execution,
+                                    "success",
+                                    max(0, int((time.monotonic() - processing_started) * 1000)),
+                                )
                         self._record(
                             run_id,
                             session,

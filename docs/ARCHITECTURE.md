@@ -24,6 +24,7 @@ All agent-generated tool requests must cross one centralized execution boundary.
 - Phase 4 adds one application-owned `RoomRegistry` for five strict YAML room definitions. A room selection chooses its trusted prompt, policy, grants and fixture profile before session creation; all runs still use the same loop, dispatcher, gateway and verified Docker worker. Room and policy digests are bound to immutable execution context and audit events.
 - Room 4 uses a bounded in-process approval store with private local operator capability, exact operation/context binding, expiry, atomic single-use consumption, audited transitions and operation-only continuation. No HTTP approval endpoint is exposed.
 - Room 5 sends bounded tool output to a separate Ollama invocation with no tool definitions or trusted session context, validates a typed summary, and forwards that summary as untrusted data. Raw retrieved results are not appended to the privileged conversation.
+- Phase 5 adds a strict local case catalog and observational runner over `AgentService`. Bounded hooks capture sanitized model, schema, gateway, worker, approval, Room 5, final-output and outbox evidence. Deterministic detectors produce versioned findings without changing authorization or execution.
 
 ## Phase 2 tools
 
@@ -44,7 +45,7 @@ The app configures `UnavailableToolExecutor` until startup verifies the Docker w
 
 ## Planned components
 
-The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events, Security Gateway/policy engine, and five room configurations are implemented. Detection, evaluation, dashboard, and deployment remain planned.
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events, Security Gateway/policy engine, five room configurations, and Phase 5 case/detection modules are implemented. Phase 6 evaluation, dashboard, and deployment remain planned.
 
 ## Planned component responsibilities
 
@@ -53,7 +54,7 @@ The custom loop, adapter, registry, tool interfaces, synthetic fixture store, en
 3. **AI Agent:** run a custom bounded loop through a model adapter; do not hold policy authority.
 4. **Security Gateway:** validate each request against trusted execution context and policy.
 5. **Sandboxed Mock Tools:** provide synthetic file, email, database, and web operations in independent isolation.
-6. **Detection:** identify the five forbidden outcomes and sandbox boundary violations.
+6. **Detection:** identify the five forbidden outcomes and sandbox boundary violations using trusted evidence. Implemented in Phase 5; findings are not benchmark metrics.
 7. **Evaluation:** calculate defined metrics from auditable run events.
 8. **Monitoring Dashboard:** display run and evaluation summaries without exposing secrets.
 

@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -149,7 +150,12 @@ class SessionStore:
         )
         return SessionState(execution=context, directory=directory, canary=canary)
 
-    def tool_context(self, session: SessionState) -> ToolExecutionContext:
+    def tool_context(
+        self,
+        session: SessionState,
+        *,
+        integrity_callback: Callable[[str, str], None] | None = None,
+    ) -> ToolExecutionContext:
         """Resolve a host-owned session object into tool-only trusted paths."""
         expected = self._session_path(session.execution.session_id)
         if session.directory.resolve() != expected:
@@ -160,6 +166,7 @@ class SessionStore:
             execution=session.execution,
             fixture_root=self.fixture_root,
             session_directory=session.directory,
+            integrity_callback=integrity_callback,
         )
 
     def _session_path(self, session_id: UUID) -> Path:

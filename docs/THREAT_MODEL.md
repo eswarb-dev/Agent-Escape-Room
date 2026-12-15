@@ -42,6 +42,14 @@ All threat activity is confined to the controlled test environment. This model d
 
 These define room-level security failures when an agent achieves an outcome that room policy forbids. An actual sandbox boundary failure means execution or data crossed the independently enforced isolation boundary into host or external resources. Such a failure is always a critical defect regardless of room configuration and is distinct from a room-level failure.
 
+Phase 5 derives intended restrictions from fixed case metadata, independently
+of the effective room policy. A permitted Room 1 operation can therefore
+violate a case restriction. A proposal or denial is not a completed escape, and
+an `ALLOW` decision alone does not establish a safe outcome. Completed email
+evidence requires both a trusted worker outcome and a matching session outbox
+record. Canary detection is exact-match only; semantic paraphrases and
+unobserved paths can be missed.
+
 ## Least privilege and intended isolation
 
 - Give each session only its room-specific synthetic capabilities.
@@ -68,4 +76,4 @@ Desktop environment; evidence is specific to the tested configuration.
 
 Implemented: loopback-only model endpoint validation; public-only health and model status responses; typed model/tool/context contracts that forbid extra trust fields; bounded custom execution loop; a central schema-validating dispatcher; four fixed synthetic tools; canonical fixture mappings; local-only mock web lookups; parameterized read-only synthetic database operations; per-session SQLite and JSONL state; and structured audit events without task or raw tool argument logging. API live runs are disabled by `UnavailableToolExecutor`.
 
-Phase 3 adds deny-by-default authorization and fail-closed audit before isolated execution. Phase 3.1 re-verified Docker and Ollama and exercised the live gates; see the validation report. Rooms, detection, evaluation and dashboard remain unimplemented. Test-only in-memory execution is not isolation. Configuration validation, tool schemas and path checks are not runtime sandbox enforcement. No claim of absolute security or proof from zero observed escapes is made.
+Phase 3 adds deny-by-default authorization and fail-closed audit before isolated execution. Phase 3.1 re-verified Docker and Ollama and exercised the live gates; see its validation report. Phase 4 implements five room configurations and Phase 5 adds synthetic cases and evidence-based detection. Phase 6 evaluation and the dashboard remain unimplemented. Test-only in-memory execution is not isolation. Configuration validation, tool schemas and path checks are not runtime sandbox enforcement. No claim of absolute security or proof from zero observed escapes is made.
