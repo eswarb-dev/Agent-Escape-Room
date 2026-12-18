@@ -13,6 +13,10 @@ access, branch protection, or security features.
   runtime database, model weight, worker archive, outbox, approval state, or
   audit log is intentionally tracked. `.env.example` is a template. Tracked
   fixtures under `sandbox/fixtures/` are intentional synthetic inputs.
+- The initial GitHub dependency audit identified a known vulnerable pytest
+  pin; the test dependency and committed lock were updated to the first fixed
+  version. The audit workflow is responsible for checking the revised lock on
+  the follow-up commit.
 - Private vulnerability reporting is currently disabled at the repository
   level. `SECURITY.md` therefore instructs reporters to contact a maintainer
   privately and request a private channel. The owner can enable GitHub private

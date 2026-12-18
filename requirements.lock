@@ -23,7 +23,7 @@ pydantic_core==2.50.5
 pydantic-settings==2.16.4
 pydantic==2.14.4
 Pygments==2.21.0
-pytest==8.4.2
+pytest==9.0.3
 python-dotenv==1.2.4
 PyYAML==6.0.4
 ruff==0.17.7
