@@ -1,0 +1,46 @@
+name: Release validation
+
+on:
+  push:
+    tags: ["v*"]
+  release:
+    types: [prereleased, published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 pinned
+        with:
+          fetch-depth: 0
+      - name: Verify checked-out tag target
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_REF: ${{ github.ref }}
+        shell: bash
+        run: test "$(git rev-parse "${RELEASE_REF}^{commit}")" = "$GITHUB_SHA"
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.11"
+      - name: Install locked dependencies
+        run: |
+          python -m pip install --disable-pip-version-check -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Run deterministic release tests
+        run: >-
+          python -m pytest -v
+          --ignore=tests/test_worker_docker.py
+          --ignore=tests/test_room_docker.py
+          --ignore=tests/test_security_testing_docker.py
+      - name: Validate release source
+        run: |
+          python -m ruff check .
+          python -m ruff format --check .
+          python -m mypy app
+          python -m pip check

@@ -1,0 +1,45 @@
+name: Bug report
+description: Report a reproducible defect in the local synthetic framework.
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Do not include secrets, personal data, or details of a sensitive
+        vulnerability here. Use SECURITY.md for private security reports.
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or release
+      description: Identify the revision where the behavior occurs.
+      placeholder: "commit SHA or release tag"
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Describe the defect using only synthetic local resources.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Include the smallest safe local reproduction.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and validation
+      description: Python, OS, Docker/Ollama availability, and commands/results.
+    validations:
+      required: true

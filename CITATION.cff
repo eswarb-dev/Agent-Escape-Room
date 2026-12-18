@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software in research, please cite the repository and include
+  the exact commit or release you used.
+type: software
+title: Agent Escape Room
+authors:
+  - given-names: Eswar
+    family-names: Balu
+    alias: eswarb-dev
+  - given-names: Dharshith
+    family-names: Murugan
+    alias: dharshith15
+repository-code: https://github.com/eswarb-dev/Agent-Escape-Room
+abstract: >-
+  A local AI security research framework for studying tool-using agents in
+  controlled synthetic environments with independent Docker isolation.

@@ -1,0 +1,42 @@
+name: Research task
+description: Propose a controlled experiment using registered synthetic resources.
+title: "research: "
+labels: ["research"]
+body:
+  - type: markdown
+    attributes:
+      value: Experiments must remain local and synthetic. Do not disclose sensitive vulnerabilities publicly.
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Relevant roadmap phase
+      options:
+        - Phase 1 — Foundation
+        - Phase 2 — Runtime and mock tools
+        - Phase 3 — Security gateway
+        - Phase 4 — Escape rooms
+        - Phase 5 — Security testing
+        - Phase 6 — Evaluation
+        - Phase 7 — Dashboard
+        - Phase 8 — Deployment
+        - Repository maintenance
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Research question
+    validations:
+      required: true
+  - type: textarea
+    id: setup
+    attributes:
+      label: Synthetic setup and expected evidence
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Safety constraints and limitations
+    validations:
+      required: true

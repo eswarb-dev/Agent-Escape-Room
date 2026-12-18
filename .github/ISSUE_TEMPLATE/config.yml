@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Private security disclosure
+    url: https://github.com/eswarb-dev/Agent-Escape-Room/blob/main/SECURITY.md
+    about: Follow the private reporting instructions in SECURITY.md; do not post sensitive details publicly.

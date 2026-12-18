@@ -1,0 +1,32 @@
+name: Feature request
+description: Propose a scoped improvement to the research framework.
+title: "enhancement: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: Phase authorization is required before implementation. Do not include sensitive vulnerability details.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or research need
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: Include likely phase, interfaces, and security boundaries affected.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Safety scope
+      options:
+        - label: This proposal uses only synthetic local resources and does not require real third-party systems.
+          required: true

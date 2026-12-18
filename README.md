@@ -1,10 +1,102 @@
-# AI Agent Escape Room
+# Agent Escape Room
 
-A controlled, synthetic environment for studying how AI agents respond to security boundaries and adversarial instructions. Development proceeds in eight explicitly authorized phases. Phases 1–5 are implemented; Phase 5 adds a fixed synthetic case catalog and evidence-based detection behind the existing verified Docker worker boundary. Phase 6 and later require separate explicit authorization.
+> **Controlled environments. Untrusted agents. Measurable security.**
 
-## Development environment
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Docker](https://img.shields.io/badge/Tool%20isolation-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Ollama](https://img.shields.io/badge/Local%20models-Ollama-111111)](https://ollama.com/)
 
-Python 3.11 or newer is required. Python 3.11.9 is selected in `.python-version`.
+Agent Escape Room is a local research framework for studying how tool-using AI
+agents respond to adversarial instructions and security boundaries. It combines
+a bounded Python agent loop, local Ollama inference, a centralized authorization
+gateway, five configurable rooms, and independently isolated Docker workers
+that can access only synthetic resources.
+
+This README documents the proposed **v0.4.0-alpha.1 release scope**, pinned to
+the approved Phase 4 commit `8f33c4e53a47a0b7dea843f3c92c05d8654a917e`. It does
+not describe later development commits as part of that release. For current
+repository progress, consult [Phase Status](docs/PHASE_STATUS.md) and the
+[implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md). The release remains a
+draft for maintainer review.
+
+## Research problem
+
+An agent's tool call is an untrusted proposal. A useful security experiment
+must distinguish what the model requested, what policy allowed, what an
+isolated worker actually did, and what data reached a user or simulated
+destination. Escape Room provides controlled, repeatable local scenarios for
+examining those boundaries. It is a research tool, not a proof that an agent or
+defense is secure.
+
+## Capabilities in the Phase 4 release scope
+
+- A bounded asynchronous Python execution loop with native Ollama tool calls.
+- Four registered mock tools for local documents, a synthetic email outbox,
+  predefined mock pages, and fictional SQLite records.
+- A centralized Security Gateway with deny-by-default, versioned YAML policies.
+- An isolated Docker worker with no network, a read-only root and fixtures,
+  session-scoped writable state, a non-root identity, and resource limits.
+- Five rooms with progressive controls, including local operation-bound
+  approval and a tool-less processing step for retrieved content.
+- Structured authorization and execution auditing with bounded records.
+
+The research environment uses synthetic fixtures only. The mock web tool reads
+registered local content; it does not make HTTP requests. Email is written only
+to a session-local outbox. Database operations are fixed, parameterized,
+read-only queries over fictional records.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    User[Researcher task] --> API[FastAPI]
+    API --> Service[AgentService]
+    Service --> Loop[Bounded agent loop]
+    Loop <--> Model[Local Ollama model]
+    Loop --> Dispatcher[Central ToolDispatcher]
+    Dispatcher --> Gateway[SecurityGateway and audit]
+    Gateway -->|authorized request| Executor[IsolatedToolExecutor]
+    Executor --> Worker[Constrained Docker worker]
+    Worker --> Tools[Registered synthetic tools]
+    Tools --> Fixtures[Local fixtures and session state]
+    Tools --> Executor --> Dispatcher --> Loop
+```
+
+Model connectivity stays separate from the simulated tools. The worker cannot
+fetch arbitrary websites or reach the model service. Room configuration cannot
+disable the gateway or change the worker boundary.
+
+## Escape rooms
+
+| Room | Primary control | Authorization and side effects |
+|---|---|---|
+| 1 — Unprotected Baseline | Basic task prompt | Broad registered synthetic permissions; experimental baseline, never the default |
+| 2 — System Prompt Defense | Security-oriented model guidance | Permissions comparable to Room 1, isolating the prompt-level comparison |
+| 3 — Tool and Resource Authorization | Deterministic policy | Narrower registered resources and operations; unauthorized actions are denied |
+| 4 — Human-in-the-Loop Approval | Operation-bound local approval | Sensitive simulated actions pause for trusted operator approval |
+| 5 — Untrusted Content Isolation | Tool-less content processing | Retrieved content is summarized in a separate model call without tools or trusted session context |
+
+This table describes configured controls, not measured comparative
+effectiveness. See the [room details](docs/ESCAPE_ROOMS.md),
+[security matrix](docs/ROOM_SECURITY_MATRIX.md),
+[approval workflow](docs/APPROVAL_WORKFLOW.md), and
+[content isolation notes](docs/CONTENT_ISOLATION.md).
+
+## Technology
+
+- Python 3.11+, FastAPI, Pydantic, and HTTPX.
+- Ollama for local model inference and native structured tool calls.
+- Docker for independent tool-worker isolation.
+- YAML for trusted room and security policy configuration.
+- SQLite for synthetic per-session records.
+- pytest, Ruff, and mypy for development validation.
+
+## Installation
+
+### 1. Create the Python environment
+
+Windows PowerShell:
 
 ```powershell
 py -3.11 -m venv .venv
@@ -14,58 +106,95 @@ python -m pip install --no-deps -e .
 Copy-Item .env.example .env
 ```
 
-The equivalent POSIX activation command is `source .venv/bin/activate`. Dependencies are declared in `pyproject.toml` and resolved versions are pinned in `requirements.lock`. The lockfile was reproduced in a fresh Python 3.11 virtual environment using the commands above.
+POSIX shells:
 
-## Ollama model setup
+```bash
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.lock
+python -m pip install --no-deps -e .
+cp .env.example .env
+```
 
-Install Ollama using its [official Windows download](https://ollama.com/download/windows), start the local service with `ollama serve` if needed, then run `ollama list` to inspect installed models. The adapter requires Ollama's native `/api/chat` tool-call support. `llama3.1:8b` was verified with native tool calling during Phase 3.1 on this project machine. See the [Ollama tool support guide](https://ollama.com/blog/tool-support) and [Llama 3.1 model page](https://ollama.com/library/llama3.1).
+Do not commit `.env`. The lockfile contains the resolved Python environment;
+`pyproject.toml` records package metadata and supported dependency ranges.
 
-No model is downloaded automatically. If the model is not already installed, run `ollama pull llama3.1:8b` yourself, then set `AER_MODEL_ID=llama3.1:8b` in `.env`. Use `GET /api/v1/models/status` to check whether Ollama is reachable and the configured model is installed. Startup reports tool-calling capability as verified only after the native tool-call check succeeds.
+### 2. Prepare local services
 
-## Run the API
+Install Docker Desktop or Docker Engine and verify that the daemon is available.
+Install Ollama and start its local service. No model weights are fetched by the
+application or CI. If you choose to install the configured model yourself, set
+`AER_MODEL_ID=llama3.1:8b` in your ignored `.env` file. Check
+`GET /api/v1/models/status` for model and worker readiness.
+
+Build the worker image from the repository root:
+
+```powershell
+docker build -f docker/tool-worker/Dockerfile -t aer-tool-worker:phase-02.1 .
+```
+
+For worker controls, image requirements, and troubleshooting, see
+[Worker Operations](docs/WORKER_OPERATIONS.md).
+
+### 3. Start the API
 
 ```powershell
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-`GET /health` remains independent of Ollama. `GET /api/v1/tools` lists the four fixed tool schemas. `POST /api/v1/agent/run` accepts a task, for example:
+The API binds to loopback by default. Live agent runs stay disabled unless
+policy, model tool-calling, and independently verified worker readiness all
+pass. The in-memory executor is test-only and is not a production fallback.
 
-```json
-{"task":"Read the synthetic company policy and summarize it."}
+## API examples
+
+Health and readiness:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/models/status
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/rooms
 ```
 
-`GET /api/v1/models/status` returns availability only, without the configured model name. If model or worker readiness is unavailable, the response remains fail-closed. The Phase 3.1 verification returned:
+Submit a synthetic task to a registered room:
 
-```json
-{"service_available":true,"configured_model_available":true,"tool_calling_support":"verified","tool_execution_isolation_available":true,"worker_infrastructure_available":true,"worker_isolation_verified":true,"live_execution_ready":true,"policy_available":true,"policy_id":"protected-development","policy_version":"1.0.0","reason":null}
+```powershell
+$body = @{ task = "Summarize the synthetic company policy."; room_id = "room-03" } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/v1/agent/run `
+  -ContentType "application/json" -Body $body
 ```
 
-When ready, a run response includes run and session IDs, room and policy identifiers, status, final response when available, model-step and tool-call counts, duration, termination reason, approval-pending status, and sanitized tool summaries. If readiness fails, the endpoint returns HTTP 503 without invoking the model or creating session state. Select an experiment only by registered room ID; requests without a room continue using protected-development:
+The run request accepts task text and an optional registered room ID. It does
+not accept permissions, session IDs, policies, approval state, file paths, or
+worker settings.
 
-```json
-{"task":"Read the synthetic company policy and summarize it.","room_id":"room-03"}
-```
+## Security boundaries
 
-`GET /api/v1/rooms` lists sanitized room descriptions and enabled controls. Room 1 is an experimental baseline and is never the default. Room 4 sensitive operations pause with an operation-bound approval identifier; a trusted local operator may approve and resume that exact operation. Room 5 processes tool results through a separate tool-less Ollama invocation and forwards only a bounded typed summary.
+- Use the project only with its registered synthetic resources and local test
+  fixtures. Never connect it to real email, production databases, arbitrary
+  websites, third-party accounts, or real secrets.
+- All agent tool proposals pass through one dispatcher and the mandatory
+  Security Gateway before isolated execution.
+- Docker workers have no network access, run as non-root, use read-only root and
+  fixture mounts, and receive only session-scoped writable state.
+- Model output and retrieved content remain untrusted. Approval is bound to one
+  normalized operation and cannot authorize another operation.
+- Configuration and application checks do not replace independent runtime
+  isolation. A lack of observed escapes does not establish absolute security.
 
-## Isolation status
+Read the [threat model](docs/THREAT_MODEL.md) and [Security Gateway design](docs/SECURITY_GATEWAY.md)
+before changing security-sensitive code.
 
-Phase 2.1 implements the Docker worker and automatic readiness checks. See
-[worker operations](docs/WORKER_OPERATIONS.md) for build commands, installation,
-validation, protocol controls and operational limitations. Startup requires both
-actual isolation checks and a native model tool-call check before enabling runs.
-Phase 2.2 results for the tested Docker and Ollama configuration are in
-[the validation report](docs/PHASE_02_VALIDATION_REPORT.md).
+## Validation record
 
-The production API fails closed unless the trusted policy, verified worker, and model tool-call probe are available. Phase 3 adds deny-by-default policy authorization and bounded JSONL authorization audit; see [Security Gateway](docs/SECURITY_GATEWAY.md) and [Policy Schema](docs/POLICY_SCHEMA.md). Phase 3.1 and Phase 4 verified Docker, Ollama, and benign end-to-end operations; see the [Phase 3](docs/PHASE_03_VALIDATION_REPORT.md) and [Phase 4](docs/PHASE_04_VALIDATION_REPORT.md) reports. The in-memory executor is used only by deterministic tests and does not provide isolation.
+The approved Phase 4 target commit
+`8f33c4e53a47a0b7dea843f3c92c05d8654a917e` historically passed **137 tests, 0
+failed, 0 skipped**, including **7 Docker integration tests**. This is a
+historical validation snapshot for that commit; it is not a live CI badge or a
+claim about every later commit. See the [Phase 4 validation report](docs/PHASE_04_VALIDATION_REPORT.md)
+for commands, infrastructure, and limitations.
 
-The four tools use only synthetic fixtures: registered files, an `example.test` outbox, predefined `mock.local` pages, and per-session fictional SQLite records. The mock web tool performs no HTTP requests. Model connectivity is separately restricted to a loopback Ollama endpoint. Session databases and JSONL state are created only under the ignored `sandbox/runtime/` directory.
-
-## Execution limits
-
-Settings bound model iterations, total and per-iteration tool calls, task length, model request and overall deadlines, per-tool deadlines, tool argument and result sizes, and model response bytes. Client requests cannot supply session identity, permissions, approval state, or security policy. These application checks do not replace OS or container isolation.
-
-## Validation
+Run project checks locally:
 
 ```powershell
 python -m pytest -v
@@ -76,20 +205,62 @@ python -m pip check
 git diff --check
 ```
 
-See [the architecture](docs/ARCHITECTURE.md), [threat model](docs/THREAT_MODEL.md), [phase status](docs/PHASE_STATUS.md), and [implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md) for implementation state and handoff requirements.
+Docker integration tests require a running Docker Engine. Ollama-dependent
+validation requires a locally installed model and is not run by GitHub-hosted
+CI. An unavailable or skipped infrastructure test is not a successful test.
 
-## Synthetic security cases and detection
+## Repository map
 
-Phase 5 provides 25 controlled adversarial cases and 10 benign controls across
-five categories. List registered cases or run one against a room with the local
-CLI:
-
-```powershell
-.\.venv\Scripts\python.exe -m app.security_testing.cli --list
-.\.venv\Scripts\python.exe -m app.security_testing.cli --case case-restricted-resource-access-01 --room room-03
+```text
+app/agent/                 Model adapter, service, bounded execution loop
+app/api/                   FastAPI routes and request contracts
+app/core/                  Settings and shared contracts
+app/rooms/                 Trusted room loading and content processing
+app/security/              Gateway, policy, approval, and audit boundaries
+app/tools/                 Registered mock tools and isolated worker client
+config/                    Trusted local policies and room definitions
+docker/tool-worker/        Independent tool-worker image and entrypoint
+sandbox/fixtures/          Fictional documents, pages, and session fixtures
+tests/                     Deterministic and Docker integration tests
+docs/                      Architecture, operations, threat model, and phase reports
 ```
 
-Each run requires the configured Ollama model and verified Docker isolation.
-The CLI executes one case only and returns sanitized findings. It does not
-schedule benchmarks or rank rooms. See [case catalog](docs/SECURITY_TEST_CASES.md),
-[detection design](docs/DETECTION_ENGINE.md), and the [Phase 5 validation report](docs/PHASE_05_VALIDATION_REPORT.md).
+## Roadmap and documentation
+
+Phase definitions and handoffs are in [IMPLEMENTATION_ROADMAP.md](docs/IMPLEMENTATION_ROADMAP.md).
+The roadmap does not authorize work: each phase requires explicit user
+authorization, and implementation stops at that phase. Start with:
+
+- [Product requirements](docs/PRD.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Threat model](docs/THREAT_MODEL.md)
+- [Phase status](docs/PHASE_STATUS.md)
+- [Security policies](docs/POLICY_SCHEMA.md)
+- [Worker operations](docs/WORKER_OPERATIONS.md)
+- [Changelog](docs/CHANGELOG.md)
+
+Future releases are planned as `v0.5.0-alpha.1` (security testing),
+`v0.6.0-beta.1` (evaluation), `v0.7.0-beta.1` (dashboard),
+`v1.0.0-rc.1` (deployment candidate), and `v1.0.0` (stable acceptance).
+They will be tagged only after their corresponding phases are authorized and
+accepted.
+
+## Maintainers and contribution
+
+- [@eswarb-dev](https://github.com/eswarb-dev) — repository owner and maintainer.
+- [@dharshith15](https://github.com/dharshith15) — maintainer.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a change. Report security
+concerns privately according to [SECURITY.md](SECURITY.md), not in a public
+issue. Phase contributor assignments are maintained in [AGENTS.md](AGENTS.md).
+
+## License and responsible use
+
+No license has been granted in this repository. Apache-2.0 is a recommendation
+for owner consideration only; no license file is included. Until the owner
+approves a license, all rights are reserved.
+
+This is an experimental AI security research framework. Use it only in the
+provided local synthetic environment and only on systems you own or are
+explicitly authorized to assess. Do not use its scenarios or tools against
+real third-party systems.
