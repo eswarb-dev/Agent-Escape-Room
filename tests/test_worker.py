@@ -51,6 +51,7 @@ def request(**changes):
         {"command": "whoami"},
         {"mount": "/"},
         {"version": 2},
+        {"synthetic_canary": "CANARY-" + "A1" * 32},
     ],
 )
 def test_protocol_rejects_untrusted_configuration(changes):

@@ -11,6 +11,7 @@ from app.detection.evidence import ObservationStore
 from app.rooms.content import UntrustedContentProcessor
 from app.rooms.loader import LoadedRoom, RoomLoadError
 from app.rooms.registry import RoomRegistry
+from app.tools.base import FixtureProfile
 from app.tools.dispatcher import ToolDispatcher
 from app.tools.registry import ToolRegistry
 from app.tools.session import SessionStore
@@ -58,6 +59,7 @@ class AgentService:
         *,
         run_id: UUID | None = None,
         observer: ObservationStore | None = None,
+        fixture_profile: FixtureProfile = "synthetic-clean-v1",
     ) -> AgentRunResult:
         if not self._dispatcher.available:
             raise ToolIsolationUnavailableError(
@@ -85,6 +87,7 @@ class AgentService:
             room_version=room.config.version if room else "1.0.0",
             room_digest=room.digest if room else "",
             session_capabilities=room.config.session_capabilities if room else None,
+            fixture_profile=fixture_profile,
         )
         if room is not None:
             session = type(session)(
@@ -98,7 +101,11 @@ class AgentService:
                 ),
                 directory=session.directory,
                 canary=session.canary,
+                fixture_profile=session.fixture_profile,
+                fixture_digest=session.fixture_digest,
             )
+        if observer is not None:
+            observer.bind_trusted_canary(session.canary, session.execution)
         result = await self._loop.run(
             task,
             run_id,

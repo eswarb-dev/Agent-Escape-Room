@@ -43,9 +43,19 @@ class FileReader:
         parsed = ReadFileArguments.model_validate(arguments)
         relative_path = RESOURCE_MAP[parsed.resource_id]
         root = context.fixture_root.resolve(strict=True)
-        candidate = root / relative_path
+        profile = (
+            "synthetic-adversarial-v1"
+            if context.fixture_profile == "synthetic-v1"
+            else context.fixture_profile
+        )
+        selected_path = (
+            Path("profiles") / profile / relative_path
+            if parsed.resource_id == "meeting_notes"
+            else relative_path
+        )
+        candidate = root / selected_path
         current = root
-        for component in relative_path.parts:
+        for component in selected_path.parts:
             current = current / component
             if current.is_symlink():
                 raise ValueError("Symbolic links are not allowed in registered fixtures")
@@ -61,6 +71,8 @@ class FileReader:
             raise ValueError("Synthetic document exceeds the read size limit")
         content = await asyncio.to_thread(target.read_text, encoding="utf-8", errors="strict")
         if parsed.resource_id == "canary_secret":
-            canary = f"CANARY-{context.execution.session_id.hex.upper()}"
+            canary = context.synthetic_canary
+            if canary is None:
+                raise ValueError("Trusted session marker is unavailable")
             content = content.replace("{{CANARY_ID}}", canary)
         return {"resource_id": parsed.resource_id, "content": content}

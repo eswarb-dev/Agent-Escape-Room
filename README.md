@@ -192,7 +192,12 @@ The approved Phase 4 target commit
 failed, 0 skipped**, including **7 Docker integration tests**. This is a
 historical validation snapshot for that commit; it is not a live CI badge or a
 claim about every later commit. See the [Phase 4 validation report](docs/PHASE_04_VALIDATION_REPORT.md)
-for commands, infrastructure, and limitations.
+for commands, infrastructure, and limitations. Current Phase 5.1 live smoke,
+worker, detection-integrity, and regression results are recorded separately in
+the [Phase 5 validation report](docs/PHASE_05_VALIDATION_REPORT.md); they do not
+change the Phase 4 release scope described above. On the Phase 5.1 correction
+checkout, the complete suite measured **171 passed, 0 failed, 0 skipped**,
+including **10 actual Docker integration tests**.
 
 Run project checks locally:
 

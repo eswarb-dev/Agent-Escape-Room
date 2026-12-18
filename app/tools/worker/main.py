@@ -58,6 +58,8 @@ def main() -> None:
             ),
             fixture_root=Path("/fixtures"),
             session_directory=Path("/session"),
+            fixture_profile=request.fixture_profile,
+            synthetic_canary=request.synthetic_canary,
         )
         sys.stdout.buffer.write(encode(asyncio.run(execute_request(request, context))))
         sys.stdout.buffer.flush()

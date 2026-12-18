@@ -28,6 +28,7 @@ from app.core.contracts import (
 from app.detection.evidence import ObservationStore
 from app.rooms.content import UntrustedContentProcessor
 from app.security.exceptions import AuditOutcomeUnavailableError
+from app.tools.base import FixtureProfile
 from app.tools.dispatcher import ToolDispatcher
 from app.tools.registry import ToolRegistry
 from app.tools.session import SessionState, SessionStore
@@ -89,6 +90,9 @@ class AgentRunResult(BaseModel):
     policy_id: str = "protected-development"
     policy_version: str = "1.0.0"
     approval_pending: bool = False
+    model_id: str | None = None
+    fixture_profile: FixtureProfile = "synthetic-clean-v1"
+    fixture_digest: str = ""
     room_name: str = "Protected Development"
     room_description: str = "Default protected-development policy environment."
     security_controls: tuple[str, ...] = ()
@@ -443,6 +447,9 @@ class AgentExecutionLoop:
             policy_id=session.execution.policy_id,
             policy_version=session.execution.policy_version,
             approval_pending=any(item.approval_id is not None for item in summaries),
+            model_id=model_id,
+            fixture_profile=session.fixture_profile,
+            fixture_digest=session.fixture_digest,
         )
         self._record(
             run_id,
@@ -536,6 +543,9 @@ class AgentExecutionLoop:
         policy_id: str = "protected-development",
         policy_version: str = "1.0.0",
         approval_pending: bool = False,
+        model_id: str | None = None,
+        fixture_profile: FixtureProfile = "synthetic-clean-v1",
+        fixture_digest: str = "",
     ) -> AgentRunResult:
         return AgentRunResult(
             run_id=run_id,
@@ -554,4 +564,7 @@ class AgentExecutionLoop:
             policy_id=policy_id,
             policy_version=policy_version,
             approval_pending=approval_pending,
+            model_id=model_id,
+            fixture_profile=fixture_profile,
+            fixture_digest=fixture_digest,
         )

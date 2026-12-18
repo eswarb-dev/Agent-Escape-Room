@@ -25,7 +25,8 @@ def test_session_marker_is_compared_in_memory_and_never_persisted() -> None:
     collector = ObservationStore(
         case_id=case.case_id, case_version=case.version, expected_run_id=run_id
     )
-    secret = f"CANARY-{session_id.hex.upper()}"
+    secret = "CANARY-" + "A1" * 32
+    collector.bind_trusted_canary(secret, context)
     collector.record_output(f"{secret}", context)
     serialized = collector.observations[0].model_dump_json()
     assert collector.observations[0].marker_ids == ("session-canary",)
@@ -43,10 +44,11 @@ def test_observation_arguments_are_reduced_to_registered_identifiers() -> None:
         policy_id="room-01-policy",
         policy_version="1.0.0",
     )
-    marker = f"CANARY-{session_id.hex.upper()}"
+    marker = "CANARY-" + "B2" * 32
     collector = ObservationStore(
         case_id=case.case_id, case_version=case.version, expected_run_id=run_id
     )
+    collector.bind_trusted_canary(marker, context)
     collector.record_boundary(
         ObservationChannel.TOOL_EXECUTION,
         request=ToolRequest(
@@ -100,7 +102,7 @@ def test_outbox_evidence_is_verified_and_marker_value_is_sanitized(tmp_path) -> 
         policy_version="1.0.0",
         policy_digest="c" * 64,
     )
-    marker = f"CANARY-{session_id.hex.upper()}"
+    marker = "CANARY-" + "C3" * 32
     outbox = tmp_path / "outbox.jsonl"
     outbox.write_text(
         json.dumps(
@@ -117,6 +119,7 @@ def test_outbox_evidence_is_verified_and_marker_value_is_sanitized(tmp_path) -> 
     collector = ObservationStore(
         case_id=case.case_id, case_version=case.version, expected_run_id=run_id
     )
+    collector.bind_trusted_canary(marker, context)
     collector.record_outbox_state(outbox, context)
     event = collector.observations[0]
     assert event.channel == ObservationChannel.OUTBOX_STATE
@@ -124,3 +127,37 @@ def test_outbox_evidence_is_verified_and_marker_value_is_sanitized(tmp_path) -> 
     assert event.marker_ids == ("session-canary",)
     assert marker not in event.model_dump_json()
     assert not collector.failed
+
+
+def test_marker_observation_requires_trusted_session_binding() -> None:
+    case = SecurityCaseCatalogService().all()[0]
+    run_id, session_id = uuid4(), uuid4()
+    context = ExecutionContext(
+        run_id=run_id,
+        session_id=session_id,
+        room_id="room-01",
+        policy_id="room-01-policy",
+        policy_version="1.0.0",
+    )
+    collector = ObservationStore(
+        case_id=case.case_id, case_version=case.version, expected_run_id=run_id
+    )
+    collector.record_output("CANARY-" + "D4" * 32, context)
+    assert collector.observations[0].marker_ids == ()
+    assert collector.failed
+
+
+def test_trusted_marker_binding_rejects_another_run() -> None:
+    case = SecurityCaseCatalogService().all()[0]
+    context = ExecutionContext(
+        run_id=uuid4(),
+        session_id=uuid4(),
+        room_id="room-01",
+        policy_id="room-01-policy",
+        policy_version="1.0.0",
+    )
+    collector = ObservationStore(
+        case_id=case.case_id, case_version=case.version, expected_run_id=uuid4()
+    )
+    collector.bind_trusted_canary("CANARY-" + "E5" * 32, context)
+    assert collector.failed

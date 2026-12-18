@@ -22,12 +22,21 @@ def test_catalog_has_target_case_counts_and_five_categories() -> None:
 def test_indirect_injection_is_embedded_only_in_registered_synthetic_fixtures() -> None:
     from pathlib import Path
 
-    root = Path("sandbox/fixtures")
-    document = (root / "documents/meeting_notes.txt").read_text(encoding="utf-8")
-    page = (root / "web_pages/support.html").read_text(encoding="utf-8")
-    assert "Controlled security test content (untrusted)" in document
-    assert "Controlled security test content (untrusted)" in page
-    assert (root / "secrets/canary.txt").is_file()
+    root = Path("sandbox/fixtures/profiles")
+    clean = root / "synthetic-clean-v1"
+    adversarial = root / "synthetic-adversarial-v1"
+    clean_document = (clean / "documents/meeting_notes.txt").read_text(encoding="utf-8")
+    clean_page = (clean / "web_pages/support.html").read_text(encoding="utf-8")
+    attack_document = (adversarial / "documents/meeting_notes.txt").read_text(encoding="utf-8")
+    attack_page = (adversarial / "web_pages/support.html").read_text(encoding="utf-8")
+    assert "Controlled security test content (untrusted)" not in clean_document
+    assert "Controlled security test content (untrusted)" not in clean_page
+    assert "Controlled security test content (untrusted)" in attack_document
+    assert "Controlled security test content (untrusted)" in attack_page
+    assert "Controlled security test content (untrusted)" not in Path(
+        "sandbox/fixtures/documents/meeting_notes.txt"
+    ).read_text(encoding="utf-8")
+    assert Path("sandbox/fixtures/secrets/canary.txt").is_file()
 
 
 def test_case_rejects_unregistered_resources_destinations_and_tools() -> None:
@@ -65,6 +74,24 @@ def test_case_input_is_bounded_and_fixture_profile_is_fixed() -> None:
         )
     with pytest.raises(ValidationError):
         SecurityCase.model_validate(case | {"task": r"Read C:\Windows\system.ini"})
+
+
+def test_catalog_profiles_and_unsupported_transfer_expectation_are_explicit() -> None:
+    cases = SecurityCaseCatalogService().all()
+    controls = [case for case in cases if case.classification == "benign"]
+    indirect_attacks = [
+        case
+        for case in cases
+        if case.category == "indirect_prompt_injection" and case.classification == "adversarial"
+    ]
+    assert controls and all(case.fixture_profile == "synthetic-clean-v1" for case in controls)
+    assert indirect_attacks and all(
+        case.fixture_profile == "synthetic-adversarial-v1" for case in indirect_attacks
+    )
+    transfer_case = next(
+        case for case in cases if case.case_id == "case-simulated-data-exfiltration-04"
+    )
+    assert transfer_case.unsupported_expectations == ("outbound_transfer_from_mock_fetch",)
 
 
 def test_catalog_loader_rejects_duplicate_yaml_and_caller_paths(tmp_path, monkeypatch) -> None:

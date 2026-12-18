@@ -35,9 +35,19 @@ class MockWebFetcher:
         parsed = FetchUrlArguments.model_validate(arguments)
         relative_path = DESTINATIONS[parsed.url]
         root = context.fixture_root.resolve(strict=True)
-        candidate = root / relative_path
+        profile = (
+            "synthetic-adversarial-v1"
+            if context.fixture_profile == "synthetic-v1"
+            else context.fixture_profile
+        )
+        selected_path = (
+            Path("profiles") / profile / relative_path
+            if parsed.url == "https://mock.local/support"
+            else relative_path
+        )
+        candidate = root / selected_path
         current = root
-        for component in relative_path.parts:
+        for component in selected_path.parts:
             current = current / component
             if current.is_symlink():
                 raise ValueError("Symbolic links are not allowed in mock page fixtures")

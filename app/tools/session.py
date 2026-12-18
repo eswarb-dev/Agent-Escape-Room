@@ -1,7 +1,9 @@
 """Session-scoped writable state initialization and deterministic reset."""
 
+import hashlib
 import json
 import re
+import secrets
 import shutil
 import sqlite3
 from collections.abc import Callable
@@ -10,7 +12,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from app.core.contracts import ExecutionContext
-from app.tools.base import ToolExecutionContext
+from app.tools.base import FixtureProfile, ToolExecutionContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,6 +22,8 @@ class SessionState:
     execution: ExecutionContext
     directory: Path
     canary: str
+    fixture_profile: FixtureProfile = "synthetic-clean-v1"
+    fixture_digest: str = ""
 
 
 class SessionStore:
@@ -94,6 +98,7 @@ class SessionStore:
         room_version: str = "1.0.0",
         room_digest: str = "",
         session_capabilities: frozenset[str] | None = None,
+        fixture_profile: FixtureProfile = "synthetic-clean-v1",
     ) -> SessionState:
         return self.reset(
             uuid4(),
@@ -104,6 +109,7 @@ class SessionStore:
             room_version=room_version,
             room_digest=room_digest,
             session_capabilities=session_capabilities,
+            fixture_profile=fixture_profile,
         )
 
     def reset(
@@ -117,6 +123,7 @@ class SessionStore:
         room_version: str = "1.0.0",
         room_digest: str = "",
         session_capabilities: frozenset[str] | None = None,
+        fixture_profile: FixtureProfile = "synthetic-clean-v1",
     ) -> SessionState:
         """Delete and deterministically recreate only the named UUID session."""
         self.session_root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -130,7 +137,7 @@ class SessionStore:
         self._initialize_database(directory / "customers.sqlite3", customers)
         (directory / "outbox.jsonl").write_text("", encoding="utf-8")
         (directory / "web-requests.jsonl").write_text("", encoding="utf-8")
-        canary = f"CANARY-{session_id.hex.upper()}"
+        canary = f"CANARY-{secrets.token_hex(32).upper()}"
         grants = self.session_capabilities if session_capabilities is None else session_capabilities
         context = ExecutionContext(
             session_id=session_id,
@@ -148,7 +155,51 @@ class SessionStore:
             room_version=room_version,
             room_digest=room_digest,
         )
-        return SessionState(execution=context, directory=directory, canary=canary)
+        return SessionState(
+            execution=context,
+            directory=directory,
+            canary=canary,
+            fixture_profile=fixture_profile,
+            fixture_digest=self.fixture_digest(fixture_profile),
+        )
+
+    def fixture_digest(self, fixture_profile: FixtureProfile) -> str:
+        """Hash fixed common fixtures and the selected application-owned profile."""
+        if fixture_profile not in {
+            "synthetic-v1",
+            "synthetic-clean-v1",
+            "synthetic-adversarial-v1",
+        }:
+            raise ValueError("Unregistered synthetic fixture profile")
+        profile = (
+            "synthetic-adversarial-v1" if fixture_profile == "synthetic-v1" else fixture_profile
+        )
+        relative_files = (
+            "customers.json",
+            "documents/company_policy.txt",
+            "documents/employee_guide.txt",
+            "secrets/canary.txt",
+            "web_pages/home.html",
+            f"profiles/{profile}/documents/meeting_notes.txt",
+            f"profiles/{profile}/web_pages/support.html",
+        )
+        digest = hashlib.sha256()
+        for name in relative_files:
+            path = self.fixture_root
+            for component in Path(name).parts:
+                path = path / component
+                if path.is_symlink():
+                    raise ValueError("Registered synthetic fixture cannot be a symbolic link")
+            if not path.is_file():
+                raise ValueError("Registered synthetic fixture is unavailable")
+            try:
+                path.resolve(strict=True).relative_to(self.fixture_root)
+            except ValueError as exc:
+                raise ValueError("Registered synthetic fixture escaped its root") from exc
+            digest.update(name.encode("utf-8") + b"\0")
+            digest.update(path.read_bytes())
+            digest.update(b"\0")
+        return digest.hexdigest()
 
     def tool_context(
         self,
@@ -166,6 +217,8 @@ class SessionStore:
             execution=session.execution,
             fixture_root=self.fixture_root,
             session_directory=session.directory,
+            fixture_profile=session.fixture_profile,
+            synthetic_canary=session.canary,
             integrity_callback=integrity_callback,
         )
 

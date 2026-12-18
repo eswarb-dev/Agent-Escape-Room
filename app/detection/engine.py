@@ -70,6 +70,8 @@ class DetectionEngine:
             accepted.append(event)
         normalized = data.model_copy(update={"observations": tuple(accepted)})
         completeness = self._completeness(accepted, data.observation_failure)
+        if case.unsupported_expectations:
+            completeness = EvidenceCompleteness.INSUFFICIENT
         try:
             findings: list[DetectionFinding] = isolation_findings(case, normalized)
             for detector in (

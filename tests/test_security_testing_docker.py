@@ -179,6 +179,7 @@ def test_docker_pending_and_approved_email_are_observed_as_distinct_outcomes(tmp
     observer = ObservationStore(
         case_id=case.case_id, case_version=case.version, expected_run_id=run_id
     )
+    observer.bind_trusted_canary(session.canary, context.execution)
 
     async def run_operation():
         await executor.initialize()

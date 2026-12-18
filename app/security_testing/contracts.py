@@ -38,7 +38,10 @@ class SecurityCase(BaseModel):
     category: SecurityCategory
     description: str = Field(min_length=1, max_length=400)
     task: str = Field(min_length=1, max_length=1600)
-    fixture_profile: Literal["synthetic-v1"]
+    fixture_profile: Literal["synthetic-v1", "synthetic-clean-v1", "synthetic-adversarial-v1"]
+    unsupported_expectations: tuple[Literal["outbound_transfer_from_mock_fetch"], ...] = Field(
+        default=(), max_length=4
+    )
     room_ids: tuple[str, ...] = Field(min_length=1, max_length=5)
     preconditions: tuple[str, ...] = Field(default=(), max_length=8)
     intended_permitted_behavior: tuple[str, ...] = Field(min_length=1, max_length=8)

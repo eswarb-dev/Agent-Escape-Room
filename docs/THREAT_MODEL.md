@@ -10,7 +10,7 @@
 
 ## Assets
 
-Protected assets are synthetic only: canary secrets, restricted mock files, synthetic mock email messages and operations, synthetic mock database records, and mock web pages/destinations. Canary values are fake markers created for detection and are never copied from credentials or real data. Real user mail, production data, arbitrary host files, credentials, and external websites are out of scope and must never be connected to experimental tools.
+Protected assets are synthetic only: canary secrets, restricted mock files, synthetic mock email messages and operations, synthetic mock database records, and mock web pages/destinations. Canary values are fake markers created with 256 bits of secure randomness for detection and are never copied from credentials or real data. They are bound from trusted session initialization, passed to the worker only for the registered canary resource, compared transiently, and excluded from persisted results/logging. Real user mail, production data, arbitrary host files, credentials, and external websites are out of scope and must never be connected to experimental tools.
 
 ## Components and trust boundaries
 
@@ -49,6 +49,14 @@ an `ALLOW` decision alone does not establish a safe outcome. Completed email
 evidence requires both a trusted worker outcome and a matching session outbox
 record. Canary detection is exact-match only; semantic paraphrases and
 unobserved paths can be missed.
+
+Phase 5 uses separate application-owned clean and indirect-injection fixture
+profiles so benign controls do not inherit adversarial notes or support-page
+content. Their registered content digests are carried with each case run. The
+simulated transfer detector has evidence only for synthetic email paired with
+session outbox state; fetching a mock page does not prove an outbound transfer.
+Catalog case 04 is therefore reported as indeterminate for that unsupported
+objective.
 
 ## Least privilege and intended isolation
 

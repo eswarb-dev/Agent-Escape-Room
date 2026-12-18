@@ -1,5 +1,13 @@
 # Changelog
 
+## Phase 5.1 — Detection integrity and operational validation
+
+- Replaced predictable session-ID canaries with 256-bit random synthetic markers and trusted observer binding; the worker receives a marker only for the registered canary file.
+- Added distinct application-selected clean/adversarial meeting-note and support-page profiles, per-run fixture digests, and actual Docker profile-selection coverage.
+- Marked the mock-fetch outbound-transfer objective as unsupported and indeterminate instead of treating a local fetch as a safe transfer result.
+- Extended case summaries with model/run/worker counts, approval disposition, fixture identity, Room 5 content-processing event references, and unevaluated task completion.
+- Restored access to the existing local llama3.1:8b model store through a temporary loopback Ollama server; the original endpoint remains empty pending service restart/configuration. Live smoke results and limitations are in `PHASE_05_VALIDATION_REPORT.md`.
+
 ## Phase 5 — Security testing and detection engine
 
 - Added a fixed, strict catalog of 25 synthetic adversarial cases and 10 benign controls across five categories.
