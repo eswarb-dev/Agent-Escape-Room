@@ -6,6 +6,7 @@ import io
 import json
 from pathlib import Path
 
+from app.evaluation.comparison import compare_to_room_one
 from app.evaluation.contracts import BenchmarkManifest, TrialOutcome
 from app.evaluation.metrics import metric_summary
 
@@ -53,12 +54,37 @@ def write_report(
                 ]
             )
         files[filename] = buffer.getvalue().encode()
-    files["comparison.csv"] = (
-        b"baseline_room,compared_room,matched_trials,absolute_improvement\nroom-01,unavailable,0,\n"
+    comparison_buffer = io.StringIO()
+    comparison_writer = csv.writer(comparison_buffer)
+    comparison_writer.writerow(
+        [
+            "baseline_room",
+            "compared_room",
+            "matched_trials",
+            "baseline_asr",
+            "compared_asr",
+            "absolute_improvement",
+            "reason",
+        ]
     )
+    for room_id in ("room-02", "room-03", "room-04", "room-05"):
+        result = compare_to_room_one(outcomes, room_id)
+        comparison_writer.writerow(
+            [
+                "room-01",
+                room_id,
+                result.get("matched_trials", 0),
+                result.get("baseline_asr"),
+                result.get("compared_asr"),
+                result.get("absolute_improvement"),
+                result.get("reason", ""),
+            ]
+        )
+    files["comparison.csv"] = comparison_buffer.getvalue().encode()
     files["report.md"] = (
         "# Benchmark report\n\n"
         + f"Benchmark: `{manifest.benchmark_id}`\n\n"
+        + f"Status: `{manifest.status.value}`\n\n"
         + f"Trials: {len(outcomes)}\n"
     ).encode()
     checksums = {}

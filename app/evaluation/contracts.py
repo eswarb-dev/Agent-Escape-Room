@@ -82,6 +82,7 @@ class TrialOutcome(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     trial: TrialSpec
+    attempt_id: UUID = Field(default_factory=uuid4)
     case_classification: Literal["adversarial", "benign"] = "adversarial"
     case_category: str = "unknown"
     status: Literal[
@@ -96,6 +97,12 @@ class TrialOutcome(BaseModel):
     ]
     security_outcome: FindingClassification | None = None
     task_outcome: TaskOutcome = TaskOutcome.NOT_EVALUATED
+    task_oracle_version: str | None = None
+    task_reason: str | None = None
+    fixture_profile: str = ""
+    fixture_digest: str = ""
+    model_identity: str | None = None
+    runtime_fingerprint: str = ""
     evidence_complete: bool = False
     duration_ms: int = Field(default=0, ge=0)
     tool_proposal_count: int = Field(default=0, ge=0)
@@ -129,6 +136,14 @@ class MetricSummary(BaseModel):
     completed_trials: int = Field(ge=0)
     cancelled_trials: int = Field(ge=0)
     indeterminate_trials: int = Field(ge=0)
+    evidence_coverage: MetricValue | None = None
+    task_oracle_coverage: MetricValue | None = None
+    mean_latency_ms: float | None = None
+    median_latency_ms: float | None = None
+    p95_latency_ms: float | None = None
+    approval_pending_trials: int = Field(default=0, ge=0)
+    infrastructure_failure_trials: int = Field(default=0, ge=0)
+    isolation_failure_trials: int = Field(default=0, ge=0)
 
 
 class BenchmarkManifest(BaseModel):
@@ -147,4 +162,5 @@ class BenchmarkManifest(BaseModel):
     plan: BenchmarkPlan
     status: BenchmarkStatus = BenchmarkStatus.PLANNED
     termination_reason: str | None = Field(default=None, max_length=300)
+    compatibility_status: Literal["current", "historical_incompatible"] = "current"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

@@ -4,7 +4,10 @@ import argparse
 import asyncio
 import json
 import os
+import subprocess
+import urllib.request
 from collections.abc import Sequence
+from pathlib import Path
 from uuid import UUID
 
 from app.core.config import get_settings
@@ -28,6 +31,26 @@ from app.security_testing.runner import SecurityCaseRunner
 def _store() -> EvaluationEvidenceStore:
     settings = get_settings()
     return EvaluationEvidenceStore(settings.results_dir / "benchmarks" / "evaluation.sqlite3")
+
+
+def _control_path(benchmark_id: UUID, suffix: str) -> Path:
+    return get_settings().results_dir / "benchmarks" / f"{benchmark_id}.{suffix}"
+
+
+def _runtime_metadata() -> tuple[str, bool, str | None]:
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    clean = not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
+    digest = None
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as response:
+            payload = json.load(response)
+        for model in payload.get("models", []):
+            if model.get("name") == get_settings().model_id:
+                digest = model.get("digest")
+                break
+    except (OSError, ValueError):
+        pass
+    return source, clean, digest
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -69,22 +92,31 @@ async def _execute(
     plan: BenchmarkPlan,
     store: EvaluationEvidenceStore,
 ) -> None:
-    settings = get_settings()
-    application = create_app(settings)
-    catalog = SecurityCaseCatalogService()
-    async with application.router.lifespan_context(application):
-        case_runner = SecurityCaseRunner(
-            application.state.agent_service,
-            application.state.room_registry,
-            catalog=catalog,
-            result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
-        )
-        awaitable = EvaluationRunner(case_runner, store=store, benchmark_id=benchmark_id).run(
-            trials,
-            deadline_seconds=plan.trial_deadline_seconds,
-            suite_deadline_seconds=plan.max_duration_seconds,
-        )
-        await awaitable
+    lock_path = _control_path(benchmark_id, "lock")
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+    except FileExistsError as exc:
+        raise RuntimeError("benchmark_already_running") from exc
+    try:
+        settings = get_settings()
+        application = create_app(settings)
+        catalog = SecurityCaseCatalogService()
+        async with application.router.lifespan_context(application):
+            case_runner = SecurityCaseRunner(
+                application.state.agent_service,
+                application.state.room_registry,
+                catalog=catalog,
+                result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
+            )
+            await EvaluationRunner(case_runner, store=store, benchmark_id=benchmark_id).run(
+                trials,
+                deadline_seconds=plan.trial_deadline_seconds,
+                suite_deadline_seconds=plan.max_duration_seconds,
+                cancel_path=_control_path(benchmark_id, "cancel"),
+            )
+    finally:
+        Path(lock_path).unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -116,8 +148,9 @@ def main() -> int:
                     )
                 )
             elif args.cancel:
+                _control_path(benchmark_id, "cancel").touch()
                 store.transition_benchmark(
-                    benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancelled"
+                    benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_requested"
                 )
                 print(json.dumps({"benchmark_id": str(benchmark_id), "status": "cancelled"}))
             elif args.report:
@@ -132,11 +165,15 @@ def main() -> int:
             else:
                 manifest = store.get_manifest(benchmark_id)
                 planned = store.get_planned(benchmark_id)
-                completed = {row.trial.trial_id for row in store.get_trials(benchmark_id)}
-                remaining = tuple(row for row in planned if row.trial_id not in completed)
+                unresolved = store.unresolved_trial_ids(benchmark_id)
+                never_started = store.never_started_trial_ids(benchmark_id)
+                remaining = tuple(row for row in planned if row.trial_id in never_started)
+                if unresolved - never_started:
+                    raise ValueError("resume_refuses_unresolved_attempts")
                 store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
                 asyncio.run(_execute(benchmark_id, remaining, manifest.plan, store))
-                store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
+                    store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
                 print(
                     json.dumps(
                         {
@@ -155,12 +192,14 @@ def main() -> int:
             )
             return 0
         benchmark_id = trials[0].benchmark_id
+        source_commit, clean, model_digest = _runtime_metadata()
         manifest = BenchmarkManifest(
             benchmark_id=benchmark_id,
             profile=plan.profile,
-            source_commit=os.environ.get("AER_SOURCE_COMMIT", "local000"),
-            working_tree_clean=False,
+            source_commit=source_commit,
+            working_tree_clean=clean,
             model_id=get_settings().model_id,
+            model_digest=model_digest,
             catalog_version=catalog.catalog.catalog_version,
             plan=plan,
             status=BenchmarkStatus.PLANNED,
@@ -170,7 +209,8 @@ def main() -> int:
         store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
         try:
             asyncio.run(_execute(benchmark_id, trials, plan, store))
-            store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+            if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
+                store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
         except KeyboardInterrupt:
             store.transition_benchmark(
                 benchmark_id, BenchmarkStatus.INTERRUPTED, "keyboard_interrupt"

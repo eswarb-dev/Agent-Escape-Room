@@ -1,0 +1,50 @@
+# Phase 6.2 Validation Report — Evaluation Acceptance and Integrity
+
+## Scope and status
+
+Phase 6.2 corrects benchmark lifecycle integrity and objective evaluation on the
+`fix/phase-06.2-evaluation-integrity` branch. No Phase 7 work is included.
+
+The implementation uses trusted runtime facts for task evaluation, durable
+attempt records, explicit cancellation/interruption states, immutable evidence
+references, configuration-aware comparisons, and deterministic detector
+accuracy fixtures.
+
+## Acceptance matrix
+
+| Requirement | Implementation | Validation |
+| --- | --- | --- |
+| Objective benign evaluation | `app/evaluation/task_oracle.py`; ten case-specific expectations | Positive/negative oracle tests |
+| Trusted observations only | `app/security_testing/runner.py` exports sanitized tool/resource/record facts | Oracle integrity tests |
+| Durable attempts and resume safety | `evidence_store.py` persists running attempts and rejects unresolved resume | Lifecycle tests |
+| Cancellation/interruption | CLI cancellation marker and terminal manifest reasons | CLI lifecycle tests and smoke execution |
+| Evidence relationships | `evidence_refs` links finding IDs to trial outcomes | Finding-reference test |
+| Compatible comparisons | case/repetition/category/fixture/model matching | Comparison mismatch test |
+| Detector accuracy | independent five-category labeled fixtures | `tests/test_detector_accuracy.py` |
+| Historical preservation | incompatible old manifests are retained and marked, not resumed | d9/baad manifests marked incompatible |
+
+## Operational evidence
+
+Corrected smoke benchmark `a3085cf1-a757-46e5-8676-a8a7efaf62bb` planned and
+completed 14 trials across all five rooms and categories. It produced all required
+artifacts, 100% evidence coverage, 100% applicable benign task success, 0% benign
+violations, and one indeterminate trial. The observed adversarial rates are
+reported with explicit denominators and exclusions; they are not claims of
+absolute security.
+
+Fresh standard checkpoint `e77759bf-6598-49be-b82f-d6d9ab22e235` was created
+with the full 525-trial plan and intentionally interrupted. It remains preserved
+as an interrupted checkpoint and is not silently resumed when unresolved running
+attempts exist.
+
+Historical manifests `d9e89fce-583b-4d0b-b342-8ca1deb3168d` and
+`baad8694-e4ec-450c-9aa8-cd95ca06194b` remain in the benchmark database and are
+marked `historical_incompatible` because the oracle/evidence schema changed.
+
+## Validation and limitations
+
+The deterministic suite must pass before commit. Docker/Ollama operational
+verification is environment-dependent; source-level readiness and fail-closed
+behavior remain enforced. A complete 525-trial standard run is intentionally not
+claimed by this report. Detector accuracy is measured from independently labeled
+synthetic fixtures, not inferred from the same live outcomes used to report ASR.

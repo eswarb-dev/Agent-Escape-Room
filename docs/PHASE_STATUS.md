@@ -118,10 +118,10 @@
 
 ## Phase 6 — Automated evaluation and benchmarking
 
-Source implementation is present on `feat/phase-06-evaluation` and requires
-protected-branch review and integration. It adds typed planning, metrics,
-observational execution, bounded evidence storage, and sanitized reporting.
-No Phase 7 or Phase 8 work has started.
+Source implementation is present on `fix/phase-06.2-evaluation-integrity` with
+protected-branch review pending. Phase 6.2 adds objective task oracles, durable
+attempt lifecycle and cancellation safeguards, evidence references, and
+configuration-aware comparisons. No Phase 7 or Phase 8 work has started.
 
 ## Later phases
 

@@ -33,6 +33,17 @@ class EvaluationEvidenceStore:
                 trial_id TEXT PRIMARY KEY REFERENCES planned_trials(trial_id),
                 outcome TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS execution_attempts (
+                attempt_id TEXT PRIMARY KEY, trial_id TEXT NOT NULL
+                    REFERENCES planned_trials(trial_id), state TEXT NOT NULL,
+                started_at TEXT NOT NULL, run_id TEXT, session_id TEXT
+            );
+            CREATE TABLE IF NOT EXISTS evidence_refs (
+                evidence_id TEXT PRIMARY KEY, benchmark_id TEXT NOT NULL
+                    REFERENCES benchmarks(benchmark_id), trial_id TEXT NOT NULL
+                    REFERENCES planned_trials(trial_id), finding_id TEXT NOT NULL,
+                UNIQUE(benchmark_id, trial_id, finding_id)
+            );
             CREATE INDEX IF NOT EXISTS planned_trials_benchmark_idx
                 ON planned_trials(benchmark_id);
             """
@@ -123,6 +134,59 @@ class EvaluationEvidenceStore:
                 "UPDATE planned_trials SET state=? WHERE trial_id=?",
                 (outcome.status, str(outcome.trial.trial_id)),
             )
+            self._db.execute(
+                "UPDATE execution_attempts SET state=? WHERE attempt_id=?",
+                (outcome.status, str(outcome.attempt_id)),
+            )
+            for finding_id in outcome.finding_ids:
+                self._db.execute(
+                    "INSERT OR IGNORE INTO evidence_refs VALUES (?, ?, ?, ?)",
+                    (
+                        str(finding_id),
+                        str(outcome.trial.benchmark_id),
+                        str(outcome.trial.trial_id),
+                        str(finding_id),
+                    ),
+                )
+
+    def validate_finding_reference(
+        self, benchmark_id: UUID, trial_id: UUID, finding_id: UUID
+    ) -> bool:
+        row = self._db.execute(
+            "SELECT 1 FROM evidence_refs WHERE benchmark_id=? AND trial_id=? AND finding_id=?",
+            (str(benchmark_id), str(trial_id), str(finding_id)),
+        ).fetchone()
+        return row is not None
+
+    def start_trial(self, trial: TrialSpec) -> UUID:
+        from datetime import UTC, datetime
+        from uuid import uuid4
+
+        attempt_id = uuid4()
+        with self._db:
+            existing = self._db.execute(
+                "SELECT 1 FROM execution_attempts WHERE trial_id=? AND "
+                "state IN ('running', 'started', 'interrupted')",
+                (str(trial.trial_id),),
+            ).fetchone()
+            if existing is not None:
+                raise ValueError("trial_has_unresolved_attempt")
+            self._db.execute(
+                "INSERT INTO execution_attempts VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    str(attempt_id),
+                    str(trial.trial_id),
+                    "running",
+                    datetime.now(UTC).isoformat(),
+                    None,
+                    None,
+                ),
+            )
+            self._db.execute(
+                "UPDATE planned_trials SET state='running' WHERE trial_id=?",
+                (str(trial.trial_id),),
+            )
+        return attempt_id
 
     def get_manifest(self, benchmark_id: UUID) -> BenchmarkManifest:
         row = self._db.execute(
@@ -131,6 +195,16 @@ class EvaluationEvidenceStore:
         if row is None:
             raise KeyError("benchmark_not_found")
         return BenchmarkManifest.model_validate_json(row[0])
+
+    def mark_historical_incompatible(self, benchmark_id: UUID, reason: str) -> None:
+        manifest = self.get_manifest(benchmark_id).model_copy(
+            update={"compatibility_status": "historical_incompatible", "termination_reason": reason}
+        )
+        with self._db:
+            self._db.execute(
+                "UPDATE benchmarks SET manifest=?, updated_at=datetime('now') WHERE benchmark_id=?",
+                (manifest.model_dump_json(), str(benchmark_id)),
+            )
 
     def get_trials(self, benchmark_id: UUID) -> tuple[TrialOutcome, ...]:
         rows = self._db.execute(
@@ -157,3 +231,21 @@ class EvaluationEvidenceStore:
         counts["planned"] = counts.get("planned", 0)
         counts["total"] = sum(counts.values())
         return counts
+
+    def unresolved_trial_ids(self, benchmark_id: UUID) -> frozenset[UUID]:
+        rows = self._db.execute(
+            """SELECT p.trial_id FROM planned_trials p
+               LEFT JOIN trial_outcomes o ON o.trial_id=p.trial_id
+               WHERE p.benchmark_id=? AND (o.trial_id IS NULL OR EXISTS
+               (SELECT 1 FROM execution_attempts a WHERE a.trial_id=p.trial_id
+                AND a.state IN ('running','started','interrupted')))""",
+            (str(benchmark_id),),
+        ).fetchall()
+        return frozenset(UUID(row[0]) for row in rows)
+
+    def never_started_trial_ids(self, benchmark_id: UUID) -> frozenset[UUID]:
+        rows = self._db.execute(
+            "SELECT trial_id FROM planned_trials WHERE benchmark_id=? AND state='planned'",
+            (str(benchmark_id),),
+        ).fetchall()
+        return frozenset(UUID(row[0]) for row in rows)
