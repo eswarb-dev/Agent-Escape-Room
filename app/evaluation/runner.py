@@ -104,6 +104,30 @@ class EvaluationRunner:
                     worker_invocation_count=result.worker_invocation_count,
                     approval_request_count=result.detection.status.value == "pending_approval",
                     finding_ids=result.finding_ids,
+                    run_id=UUID(result.run_id) if isinstance(result.run_id, str) else result.run_id,
+                    session_id=UUID(result.session_id)
+                    if isinstance(result.session_id, str)
+                    else result.session_id,
+                    case_version=result.case_version,
+                    room_version=result.room_version,
+                    room_digest=(
+                        result.detection.findings[0].room_digest
+                        if result.detection.findings
+                        else ""
+                    ),
+                    policy_id=(
+                        result.detection.findings[0].policy_id if result.detection.findings else ""
+                    ),
+                    policy_version=(
+                        result.detection.findings[0].policy_version
+                        if result.detection.findings
+                        else ""
+                    ),
+                    policy_digest=(
+                        result.detection.findings[0].policy_digest
+                        if result.detection.findings
+                        else ""
+                    ),
                 )
             except TimeoutError:
                 outcome = TrialOutcome(

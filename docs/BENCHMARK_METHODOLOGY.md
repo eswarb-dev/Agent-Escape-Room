@@ -16,3 +16,11 @@ approval, unsupported objectives, infrastructure failures, and isolation
 failures remain separate outcomes. A local SQLite evidence store is bounded and
 transactional but is not tamper-proof. Phase 5.1 smoke runs are historical
 observations and are not benchmark trials.
+
+Lifecycle recovery is fail-closed: cancellation is first recorded as a request
+and finalized only after the runner stops; suite deadlines produce terminal
+incomplete outcomes; keyboard interrupts remain interrupted; and critical
+isolation failures are not converted to success. Reports are generated from the
+latest persisted manifest. Comparative metrics match case, repetition,
+category, fixture, model, and evaluation configuration, and exclude incomplete
+or indeterminate trials with explicit denominators.

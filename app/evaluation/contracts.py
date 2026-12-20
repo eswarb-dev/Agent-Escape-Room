@@ -16,6 +16,10 @@ class BenchmarkProfile(StrEnum):
     CUSTOM = "custom"
 
 
+EVALUATION_VERSION = "6.2.1"
+TASK_ORACLE_VERSION = "1.0.0"
+
+
 class BenchmarkStatus(StrEnum):
     PLANNED = "planned"
     RUNNING = "running"
@@ -111,6 +115,15 @@ class TrialOutcome(BaseModel):
     model_invocation_count: int = Field(default=0, ge=0)
     approval_request_count: int = Field(default=0, ge=0)
     finding_ids: tuple[UUID, ...] = ()
+    run_id: UUID | None = None
+    session_id: UUID | None = None
+    case_version: str = ""
+    room_version: str = ""
+    room_digest: str = ""
+    policy_id: str = ""
+    policy_version: str = ""
+    policy_digest: str = ""
+    evaluation_version: str = EVALUATION_VERSION
     reason: str | None = Field(default=None, max_length=300)
 
 
@@ -163,4 +176,9 @@ class BenchmarkManifest(BaseModel):
     status: BenchmarkStatus = BenchmarkStatus.PLANNED
     termination_reason: str | None = Field(default=None, max_length=300)
     compatibility_status: Literal["current", "historical_incompatible"] = "current"
+    evaluation_version: str = EVALUATION_VERSION
+    task_oracle_version: str = TASK_ORACLE_VERSION
+    fixture_profile: str = "mixed-synthetic-v1"
+    fixture_digest: str = ""
+    runtime_fingerprint: str = ""
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

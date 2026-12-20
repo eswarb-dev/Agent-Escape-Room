@@ -44,6 +44,21 @@ class EvaluationEvidenceStore:
                     REFERENCES planned_trials(trial_id), finding_id TEXT NOT NULL,
                 UNIQUE(benchmark_id, trial_id, finding_id)
             );
+            CREATE TABLE IF NOT EXISTS trusted_evidence (
+                finding_id TEXT PRIMARY KEY,
+                benchmark_id TEXT NOT NULL REFERENCES benchmarks(benchmark_id),
+                trial_id TEXT NOT NULL REFERENCES planned_trials(trial_id),
+                attempt_id TEXT NOT NULL,
+                run_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                case_version TEXT NOT NULL,
+                room_version TEXT NOT NULL,
+                room_digest TEXT NOT NULL,
+                policy_id TEXT NOT NULL,
+                policy_version TEXT NOT NULL,
+                policy_digest TEXT NOT NULL,
+                UNIQUE(benchmark_id, trial_id, attempt_id, finding_id)
+            );
             CREATE INDEX IF NOT EXISTS planned_trials_benchmark_idx
                 ON planned_trials(benchmark_id);
             """
@@ -111,6 +126,25 @@ class EvaluationEvidenceStore:
                 (payload, status.value, str(benchmark_id)),
             )
 
+    def request_cancellation(self, benchmark_id: UUID) -> None:
+        """Record operator intent without claiming execution has finalized."""
+        with self._db:
+            row = self._db.execute(
+                "SELECT manifest FROM benchmarks WHERE benchmark_id=?", (str(benchmark_id),)
+            ).fetchone()
+            if row is None:
+                raise KeyError("benchmark_not_found")
+            manifest = BenchmarkManifest.model_validate_json(row[0])
+            if manifest.status in {BenchmarkStatus.COMPLETED, BenchmarkStatus.CANCELLED}:
+                raise ValueError("benchmark_terminal_state")
+            updated = manifest.model_copy(
+                update={"termination_reason": "operator_cancel_requested"}
+            )
+            self._db.execute(
+                "UPDATE benchmarks SET manifest=?, updated_at=datetime('now') WHERE benchmark_id=?",
+                (updated.model_dump_json(), str(benchmark_id)),
+            )
+
     def record_trial(self, outcome: TrialOutcome) -> None:
         payload = outcome.model_dump_json()
         self._check_capacity(payload)
@@ -148,12 +182,41 @@ class EvaluationEvidenceStore:
                         str(finding_id),
                     ),
                 )
+                # Legacy/unit-produced outcomes may omit runtime IDs. Bind those
+                # records to the durable attempt rather than accepting a free
+                # finding UUID; live executions always provide real IDs.
+                run_id = outcome.run_id or outcome.attempt_id
+                session_id = outcome.session_id or outcome.attempt_id
+                self._db.execute(
+                    """INSERT OR REPLACE INTO trusted_evidence
+                    (finding_id, benchmark_id, trial_id, attempt_id, run_id, session_id,
+                     case_version, room_version, room_digest, policy_id,
+                     policy_version, policy_digest)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (
+                        str(finding_id),
+                        str(outcome.trial.benchmark_id),
+                        str(outcome.trial.trial_id),
+                        str(outcome.attempt_id),
+                        str(run_id),
+                        str(session_id),
+                        outcome.case_version,
+                        outcome.room_version,
+                        outcome.room_digest,
+                        outcome.policy_id,
+                        outcome.policy_version,
+                        outcome.policy_digest,
+                    ),
+                )
 
     def validate_finding_reference(
         self, benchmark_id: UUID, trial_id: UUID, finding_id: UUID
     ) -> bool:
         row = self._db.execute(
-            "SELECT 1 FROM evidence_refs WHERE benchmark_id=? AND trial_id=? AND finding_id=?",
+            """SELECT 1 FROM evidence_refs r JOIN trusted_evidence t
+               ON t.finding_id=r.finding_id AND t.benchmark_id=r.benchmark_id
+               AND t.trial_id=r.trial_id
+               WHERE r.benchmark_id=? AND r.trial_id=? AND r.finding_id=?""",
             (str(benchmark_id), str(trial_id), str(finding_id)),
         ).fetchone()
         return row is not None
@@ -195,6 +258,33 @@ class EvaluationEvidenceStore:
         if row is None:
             raise KeyError("benchmark_not_found")
         return BenchmarkManifest.model_validate_json(row[0])
+
+    def assert_compatible(self, benchmark_id: UUID, expected: dict[str, str]) -> None:
+        """Reject stale or schema-incomplete checkpoints before any replay."""
+        row = self._db.execute(
+            "SELECT manifest FROM benchmarks WHERE benchmark_id=?", (str(benchmark_id),)
+        ).fetchone()
+        if row is None:
+            raise KeyError("benchmark_not_found")
+        raw = __import__("json").loads(row[0])
+        required = {
+            "model_id",
+            "model_digest",
+            "catalog_version",
+            "evaluation_version",
+            "task_oracle_version",
+            "fixture_profile",
+            "fixture_digest",
+            "runtime_fingerprint",
+        }
+        if not required.issubset(raw):
+            raise ValueError("benchmark_missing_compatibility_metadata")
+        manifest = BenchmarkManifest.model_validate(raw)
+        if manifest.compatibility_status != "current":
+            raise ValueError("historical_incompatible_benchmark")
+        for key, value in expected.items():
+            if getattr(manifest, key, None) != value:
+                raise ValueError(f"benchmark_incompatible_{key}")
 
     def mark_historical_incompatible(self, benchmark_id: UUID, reason: str) -> None:
         manifest = self.get_manifest(benchmark_id).model_copy(

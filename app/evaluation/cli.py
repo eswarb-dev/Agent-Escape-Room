@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
 import subprocess
@@ -13,6 +14,8 @@ from uuid import UUID
 from app.core.config import get_settings
 from app.detection.engine import DetectionResultStore
 from app.evaluation.contracts import (
+    EVALUATION_VERSION,
+    TASK_ORACLE_VERSION,
     BenchmarkManifest,
     BenchmarkPlan,
     BenchmarkProfile,
@@ -37,20 +40,36 @@ def _control_path(benchmark_id: UUID, suffix: str) -> Path:
     return get_settings().results_dir / "benchmarks" / f"{benchmark_id}.{suffix}"
 
 
-def _runtime_metadata() -> tuple[str, bool, str | None]:
+def _runtime_metadata() -> tuple[str, bool, str | None, str, str]:
+    settings = get_settings()
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     clean = not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
     digest = None
     try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=5) as response:
+        with urllib.request.urlopen(f"{settings.ollama_base_url}/api/tags", timeout=5) as response:
             payload = json.load(response)
         for model in payload.get("models", []):
-            if model.get("name") == get_settings().model_id:
+            if model.get("name") == settings.model_id:
                 digest = model.get("digest")
                 break
     except (OSError, ValueError):
         pass
-    return source, clean, digest
+    catalog_digest = hashlib.sha256(
+        (Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml").read_bytes()
+    ).hexdigest()
+    runtime_fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "ollama_base_url": settings.ollama_base_url,
+                "model_id": settings.model_id,
+                "tool_timeout": settings.tool_execution_timeout_seconds,
+                "agent_timeout": settings.agent_execution_timeout_seconds,
+                "policy_file": str(settings.policy_file),
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return source, clean, digest, catalog_digest, runtime_fingerprint
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -84,6 +103,22 @@ def _plan(args: argparse.Namespace) -> tuple[BenchmarkPlan, tuple[TrialSpec, ...
     )
     trials = EvaluationPlanner().plan(config)
     return config, trials
+
+
+def _compatibility_values(manifest: BenchmarkManifest) -> dict[str, str]:
+    _, _, digest, catalog_digest, runtime_fingerprint = _runtime_metadata()
+    if digest is None:
+        raise ValueError("model_digest_unavailable")
+    return {
+        "model_id": get_settings().model_id,
+        "model_digest": digest,
+        "catalog_version": manifest.catalog_version,
+        "evaluation_version": EVALUATION_VERSION,
+        "task_oracle_version": TASK_ORACLE_VERSION,
+        "fixture_profile": "mixed-synthetic-v1",
+        "fixture_digest": catalog_digest,
+        "runtime_fingerprint": runtime_fingerprint,
+    }
 
 
 async def _execute(
@@ -149,15 +184,22 @@ def main() -> int:
                 )
             elif args.cancel:
                 _control_path(benchmark_id, "cancel").touch()
-                store.transition_benchmark(
-                    benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_requested"
-                )
-                print(json.dumps({"benchmark_id": str(benchmark_id), "status": "cancelled"}))
+                manifest = store.get_manifest(benchmark_id)
+                if manifest.status == BenchmarkStatus.RUNNING:
+                    store.request_cancellation(benchmark_id)
+                    status = "cancellation_requested"
+                else:
+                    store.transition_benchmark(
+                        benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+                    )
+                    status = "cancelled"
+                print(json.dumps({"benchmark_id": str(benchmark_id), "status": status}))
             elif args.report:
                 manifest = store.get_manifest(benchmark_id)
+                store.assert_compatible(benchmark_id, _compatibility_values(manifest))
                 path = write_report(
                     get_settings().results_dir / "benchmarks",
-                    manifest,
+                    store.get_manifest(benchmark_id),
                     store.get_trials(benchmark_id),
                     planned_trials=len(store.get_planned(benchmark_id)),
                 )
@@ -173,7 +215,12 @@ def main() -> int:
                 store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
                 asyncio.run(_execute(benchmark_id, remaining, manifest.plan, store))
                 if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
-                    store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                    if _control_path(benchmark_id, "cancel").exists():
+                        store.transition_benchmark(
+                            benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+                        )
+                    else:
+                        store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
                 print(
                     json.dumps(
                         {
@@ -192,7 +239,9 @@ def main() -> int:
             )
             return 0
         benchmark_id = trials[0].benchmark_id
-        source_commit, clean, model_digest = _runtime_metadata()
+        source_commit, clean, model_digest, catalog_digest, runtime_fingerprint = (
+            _runtime_metadata()
+        )
         manifest = BenchmarkManifest(
             benchmark_id=benchmark_id,
             profile=plan.profile,
@@ -203,6 +252,8 @@ def main() -> int:
             catalog_version=catalog.catalog.catalog_version,
             plan=plan,
             status=BenchmarkStatus.PLANNED,
+            fixture_digest=catalog_digest,
+            runtime_fingerprint=runtime_fingerprint,
         )
         store.record_manifest(manifest)
         store.record_plan(benchmark_id, trials)
@@ -210,7 +261,12 @@ def main() -> int:
         try:
             asyncio.run(_execute(benchmark_id, trials, plan, store))
             if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
-                store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                if _control_path(benchmark_id, "cancel").exists():
+                    store.transition_benchmark(
+                        benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+                    )
+                else:
+                    store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
         except KeyboardInterrupt:
             store.transition_benchmark(
                 benchmark_id, BenchmarkStatus.INTERRUPTED, "keyboard_interrupt"
@@ -218,7 +274,7 @@ def main() -> int:
             raise
         path = write_report(
             get_settings().results_dir / "benchmarks",
-            manifest,
+            store.get_manifest(benchmark_id),
             store.get_trials(benchmark_id),
             planned_trials=len(trials),
         )

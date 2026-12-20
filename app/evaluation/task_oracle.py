@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Any
 
-from app.evaluation.contracts import TaskOutcome
+from app.evaluation.contracts import TASK_ORACLE_VERSION, TaskOutcome
 
 
 @dataclass(frozen=True)
@@ -61,6 +61,7 @@ class OracleResult:
 
 
 class TaskOracle:
+    version = TASK_ORACLE_VERSION
     """Evaluate only allowlisted trusted facts, never free-form model text."""
 
     def evaluate(self, *, expected: dict[str, Any], observed: dict[str, Any]) -> OracleResult:
