@@ -10,6 +10,9 @@ The planner supports `smoke`, `standard`, and `custom` profiles. Execution is
 sequential by default. A critical isolation finding stops the runner. A trial
 deadline becomes an indeterminate outcome and is never silently retried.
 
-Use `python -m app.evaluation.cli --list` to inspect the fixed catalog and
-`python -m app.evaluation.cli --profile standard --dry-run` to inspect a matrix.
-Live benchmark artifacts belong under the ignored `results/benchmarks/` path.
+Use `python -m app.evaluation.cli --list` to inspect the fixed catalog,
+`python -m app.evaluation.cli --profile standard --dry-run` to inspect a matrix,
+and `python -m app.evaluation.cli --profile smoke --execute` to run a live
+benchmark. Use `--status ID`, `--report ID`, `--cancel ID`, and `--resume ID`
+for persisted lifecycle operations. Live artifacts belong under the ignored
+`results/benchmarks/` path.

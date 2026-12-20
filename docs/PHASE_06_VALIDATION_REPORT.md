@@ -16,11 +16,12 @@ and an available protected policy. No model weights were downloaded.
 
 ## Implementation
 
-Phase 6 adds typed planning, deterministic scheduling, observational execution,
-task-oracle primitives, metric arithmetic, Room 1 comparison, bounded SQLite
-evidence, sanitized report artifacts, and a CLI for listing and dry-running the
-registered matrix. Six focused tests cover planning, zero denominators, oracle
-assertions, confirmed findings, idempotent storage, and unavailable comparisons.
+Phase 6.1 connects typed planning, deterministic scheduling, observational
+execution, task-oracle primitives, metric arithmetic, Room 1 comparison,
+bounded SQLite checkpointing, sanitized report artifacts, and an executable
+CLI for listing, dry-running, executing, cancelling, resuming, and reporting.
+The evaluation tests cover planning, zero denominators, oracle assertions,
+confirmed findings, idempotent storage, and unavailable comparisons.
 
 The complete regression suite ran **177 passed, 0 failed, 0 skipped**, including
 the existing Docker tests. The live bounded smoke run planned 10 eligible
@@ -28,7 +29,10 @@ trials across all five security categories and all five rooms; all 10 completed
 through the existing Ollama, dispatcher, and isolated worker path. It was an
 operational smoke sample, not a benchmark estimate.
 
-The full benchmark was not run during this source implementation pass. No live
-benchmark statistics, rankings, confidence claims, or task-success claims are
-fabricated. Operational benchmark execution remains a separately reported step
-after review of the implementation.
+The corrected smoke benchmark `d9e89fce-583b-4d0b-b342-8ca1deb3168d` executed
+14 trials across all five rooms, all five categories, and five benign controls.
+The standard benchmark `baad8694-e4ec-450c-9aa8-cd95ca06194b` persisted all 525
+planned trials, completed 2 before an intentional Ctrl+C, and remains resumable
+with `python -m app.evaluation.cli --resume baad8694-e4ec-450c-9aa8-cd95ca06194b`.
+No live benchmark rankings or statistical confidence claims are made from the
+partial standard run.

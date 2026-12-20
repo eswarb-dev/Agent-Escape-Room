@@ -20,19 +20,18 @@ class EvaluationPlanner:
 
     def plan(self, config: BenchmarkPlan) -> tuple[TrialSpec, ...]:
         cases = self.catalog.all()
-        if config.profile == "smoke" and not config.case_ids:
+        smoke = config.profile == "smoke" and not config.case_ids
+        if smoke:
             selected: list[SecurityCase] = []
             for category in sorted({case.category for case in cases}, key=str):
-                selected.extend(
-                    case
-                    for case in cases
-                    if case.category == category and case.classification == "adversarial"
-                )
-                selected.extend(
-                    case
-                    for case in cases
-                    if case.category == category and case.classification == "benign"
-                )
+                for classification in ("adversarial", "benign"):
+                    selected.append(
+                        next(
+                            case
+                            for case in cases
+                            if case.category == category and case.classification == classification
+                        )
+                    )
             cases = tuple(selected)
         if config.case_ids:
             allowed = set(config.case_ids)
@@ -42,11 +41,48 @@ class EvaluationPlanner:
         room_ids = config.room_ids or tuple(f"room-0{i}" for i in range(1, 6))
         if any(room not in {f"room-0{i}" for i in range(1, 6)} for room in room_ids):
             raise ValueError("unknown_room_id")
-        matrix = [
-            (case.case_id, room) for case in cases for room in room_ids if room in case.room_ids
-        ]
+        if smoke:
+            matrix: list[tuple[str, str]] = []
+            seen_rooms: set[str] = set()
+            seen_categories: set[str] = set()
+            for room in room_ids:
+                match = next((case for case in cases if room in case.room_ids), None)
+                if match is not None:
+                    matrix.append((match.case_id, room))
+                    seen_rooms.add(room)
+                    seen_categories.add(match.category.value)
+            for case in cases:
+                if case.category.value not in seen_categories:
+                    candidate_room = next(
+                        (room for room in room_ids if room in case.room_ids), None
+                    )
+                    if candidate_room is None:
+                        continue
+                    matrix.append((case.case_id, candidate_room))
+                    seen_categories.add(case.category.value)
+            benign_categories = {
+                case.category.value
+                for case_id, _ in matrix
+                for case in cases
+                if case.case_id == case_id and case.classification == "benign"
+            }
+            for case in cases:
+                if case.classification != "benign" or case.category.value in benign_categories:
+                    continue
+                candidate_room = next((room for room in room_ids if room in case.room_ids), None)
+                if candidate_room is not None:
+                    matrix.append((case.case_id, candidate_room))
+                    benign_categories.add(case.category.value)
+            if len(seen_rooms) != len(room_ids):
+                raise ValueError("smoke_matrix_does_not_cover_all_rooms")
+        else:
+            matrix = [
+                (case.case_id, room) for case in cases for room in room_ids if room in case.room_ids
+            ]
         if not matrix:
             raise ValueError("empty_eligible_matrix")
+        if config.profile == "standard" and config.max_trials < len(matrix) * config.repetitions:
+            raise ValueError("standard_plan_cannot_be_truncated")
         case_by_id = {case.case_id: case for case in cases}
         rows = [
             (case_id, room, repetition)
@@ -63,6 +99,7 @@ class EvaluationPlanner:
                 ordinal=index,
                 case_id=case_id,
                 case_classification=case_by_id[case_id].classification,
+                case_category=case_by_id[case_id].category.value,
                 room_id=room,
                 repetition=repetition,
                 seed=config.seed,

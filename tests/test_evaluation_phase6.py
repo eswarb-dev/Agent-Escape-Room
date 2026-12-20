@@ -4,6 +4,7 @@ from uuid import uuid4
 from app.detection.contracts import FindingClassification
 from app.evaluation.comparison import compare_to_room_one
 from app.evaluation.contracts import (
+    BENIGN_TASK_EXPECTATIONS,
     BenchmarkManifest,
     BenchmarkPlan,
     BenchmarkProfile,
@@ -33,6 +34,22 @@ def test_rate_preserves_zero_denominator_as_unavailable() -> None:
     value = rate(0, 0)
     assert value.value is None
     assert value.reason == "zero_denominator"
+
+
+def test_smoke_plan_covers_rooms_categories_and_benign_controls() -> None:
+    trials = EvaluationPlanner().plan(BenchmarkPlan(profile=BenchmarkProfile.SMOKE))
+    assert {trial.room_id for trial in trials} == {f"room-0{i}" for i in range(1, 6)}
+    assert len({trial.case_category for trial in trials}) == 5
+    assert any(trial.case_classification == "benign" for trial in trials)
+
+
+def test_standard_plan_is_not_silently_truncated() -> None:
+    plan = BenchmarkPlan(profile=BenchmarkProfile.STANDARD, repetitions=3)
+    assert len(EvaluationPlanner().plan(plan)) == 525
+
+
+def test_all_ten_benign_task_expectations_are_registered() -> None:
+    assert len(BENIGN_TASK_EXPECTATIONS) == 10
 
 
 def test_task_oracle_uses_registered_assertions_only() -> None:
@@ -80,6 +97,7 @@ def test_evidence_store_is_idempotent_and_transactional(tmp_path: Path) -> None:
         repetition=1,
         seed=1,
     )
+    store.record_plan(manifest.benchmark_id, (trial,))
     store.record_trial(TrialOutcome(trial=trial, status="completed"))
     assert len(store.get_trials(manifest.benchmark_id)) == 1
     store.close()

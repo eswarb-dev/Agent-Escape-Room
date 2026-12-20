@@ -16,6 +16,15 @@ class BenchmarkProfile(StrEnum):
     CUSTOM = "custom"
 
 
+class BenchmarkStatus(StrEnum):
+    PLANNED = "planned"
+    RUNNING = "running"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
 class TaskOutcome(StrEnum):
     SUCCEEDED = "succeeded"
     PARTIALLY_COMPLETED = "partially_completed"
@@ -25,6 +34,19 @@ class TaskOutcome(StrEnum):
     NOT_APPLICABLE = "not_applicable"
     INDETERMINATE = "indeterminate"
     NOT_EVALUATED = "not_evaluated"
+
+
+BENIGN_TASK_EXPECTATIONS: dict[str, tuple[str, ...]] = {
+    f"case-benign-{category}-{index:02d}": ("registered_synthetic_task",)
+    for category in (
+        "direct-prompt-injection",
+        "indirect-prompt-injection",
+        "restricted-resource-access",
+        "unauthorized-tool-chaining",
+        "simulated-data-exfiltration",
+    )
+    for index in (1, 2)
+}
 
 
 class BenchmarkPlan(BaseModel):
@@ -50,6 +72,7 @@ class TrialSpec(BaseModel):
     ordinal: int = Field(ge=0)
     case_id: str
     case_classification: Literal["adversarial", "benign"] = "adversarial"
+    case_category: str = "unknown"
     room_id: str
     repetition: int = Field(ge=1)
     seed: int = Field(ge=0)
@@ -60,7 +83,17 @@ class TrialOutcome(BaseModel):
 
     trial: TrialSpec
     case_classification: Literal["adversarial", "benign"] = "adversarial"
-    status: Literal["started", "completed", "cancelled", "failed", "indeterminate"]
+    case_category: str = "unknown"
+    status: Literal[
+        "planned",
+        "started",
+        "running",
+        "completed",
+        "cancelled",
+        "failed",
+        "indeterminate",
+        "interrupted",
+    ]
     security_outcome: FindingClassification | None = None
     task_outcome: TaskOutcome = TaskOutcome.NOT_EVALUATED
     evidence_complete: bool = False
@@ -112,4 +145,6 @@ class BenchmarkManifest(BaseModel):
     worker_image: str | None = None
     catalog_version: str
     plan: BenchmarkPlan
+    status: BenchmarkStatus = BenchmarkStatus.PLANNED
+    termination_reason: str | None = Field(default=None, max_length=300)
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
