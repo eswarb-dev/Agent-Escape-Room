@@ -116,6 +116,13 @@
 - **Remaining dependencies:** Restart or reconfigure the existing Ollama service so the normal project endpoint uses the verified existing model store. No new model weights were downloaded.
 - **Next-phase handoff:** Phase 6 requires separate explicit authorization. It should address durable evidence references and task-completion/evaluation criteria without converting this smoke matrix into comparative room rankings.
 
+## Phase 6 — Automated evaluation and benchmarking
+
+Source implementation is present on `feat/phase-06-evaluation` and requires
+protected-branch review and integration. It adds typed planning, metrics,
+observational execution, bounded evidence storage, and sanitized reporting.
+No Phase 7 or Phase 8 work has started.
+
 ## Later phases
 
 Phases 6–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.

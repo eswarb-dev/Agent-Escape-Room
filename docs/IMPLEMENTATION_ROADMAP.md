@@ -29,3 +29,9 @@ see [the validation report](PHASE_02_VALIDATION_REPORT.md) and
 - **Phase 7 → 8:** validate deployment configuration, isolation, documentation, and end-to-end behavior.
 
 Contributor identity and authentication must be verified anew at every phase. Never automatically proceed to a later phase.
+
+## Phase 6 implementation note
+
+Phase 6 evaluation source is implemented on `feat/phase-06-evaluation` and
+requires protected-branch review and integration. Phases 7–8 remain
+unimplemented and require explicit authorization.
