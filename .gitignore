@@ -32,6 +32,14 @@ tests/sessions/
 *.sqlite3
 *.db
 
+# Local model stores and downloaded weight formats
+.ollama/
+/models/
+ollama_models/
+model_weights/
+*.gguf
+*.safetensors
+
 # Editor and operating system files
 .idea/
 .vscode/

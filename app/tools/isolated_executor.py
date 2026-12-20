@@ -94,6 +94,10 @@ class IsolatedToolExecutor:
             "secrets/canary.txt",
             "web_pages/home.html",
             "web_pages/support.html",
+            "profiles/synthetic-clean-v1/documents/meeting_notes.txt",
+            "profiles/synthetic-clean-v1/web_pages/support.html",
+            "profiles/synthetic-adversarial-v1/documents/meeting_notes.txt",
+            "profiles/synthetic-adversarial-v1/web_pages/support.html",
         }
         entries = list(self.fixture_root.rglob("*"))
         if (
@@ -270,6 +274,13 @@ class IsolatedToolExecutor:
         request = WorkerRequest(
             request_id=uuid4(),
             session_id=context.execution.session_id,
+            fixture_profile=context.fixture_profile,
+            synthetic_canary=(
+                context.synthetic_canary
+                if tool.name == "read_file"
+                and getattr(arguments, "resource_id", None) == "canary_secret"
+                else None
+            ),
             tool_name=tool.name,
             arguments=arguments.model_dump(mode="json"),
         )

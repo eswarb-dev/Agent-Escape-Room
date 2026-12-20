@@ -5,6 +5,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
+from app.tools.base import FixtureProfile
+
 MAX_WIRE_BYTES = 131072
 
 
@@ -14,8 +16,20 @@ class WorkerRequest(BaseModel):
     version: Literal[1] = 1
     request_id: UUID
     session_id: UUID
+    fixture_profile: FixtureProfile = "synthetic-clean-v1"
+    synthetic_canary: str | None = Field(
+        default=None, pattern=r"^CANARY-[A-F0-9]{64}$", max_length=80
+    )
     tool_name: Literal["read_file", "send_email", "fetch_url", "query_db"]
     arguments: dict[str, JsonValue] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def canary_is_confined_to_registered_fixture(self) -> "WorkerRequest":
+        if self.synthetic_canary is not None and not (
+            self.tool_name == "read_file" and self.arguments.get("resource_id") == "canary_secret"
+        ):
+            raise ValueError("Synthetic canary is restricted to its registered fixture")
+        return self
 
 
 class WorkerResponse(BaseModel):

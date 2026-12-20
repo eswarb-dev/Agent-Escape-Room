@@ -3,11 +3,13 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, JsonValue
 
 from app.core.contracts import ExecutionContext
+
+FixtureProfile = Literal["synthetic-v1", "synthetic-clean-v1", "synthetic-adversarial-v1"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,6 +19,8 @@ class ToolExecutionContext:
     execution: ExecutionContext
     fixture_root: Path
     session_directory: Path
+    fixture_profile: FixtureProfile = "synthetic-clean-v1"
+    synthetic_canary: str | None = None
     integrity_callback: Callable[[str, str], None] | None = None
 
 

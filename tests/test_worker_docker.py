@@ -13,6 +13,7 @@ from app.security.gateway import SecurityGateway
 from app.security.policy_engine import PolicyEngine
 from app.security.policy_loader import load_policy
 from app.tools.dispatcher import ToolDispatcher
+from app.tools.file_reader import ReadFileArguments
 from app.tools.isolated_executor import IMAGE, IsolatedToolExecutor
 from app.tools.registry import create_default_registry
 from app.tools.session import SessionStore
@@ -131,6 +132,36 @@ def test_actual_tools_and_session_separation(docker_worker, name, arguments):
         assert result.success
     assert second_before == {p.name: p.read_bytes() for p in second.directory.iterdir()}
     # Per-invocation cleanup must leave no named worker containers behind.
+    containers = asyncio.run(
+        docker_worker.runner.run(["ps", "-aq", "--filter", "name=aer-worker-"])
+    )
+    assert not containers.strip()
+
+
+def test_actual_worker_uses_trusted_fixture_profile(docker_worker):
+    store = SessionStore(FIXTURE_ROOT, docker_worker.session_root)
+    clean = store.create(
+        task_capabilities=frozenset({"read_public_documents"}),
+        fixture_profile="synthetic-clean-v1",
+    )
+    adversarial = store.create(
+        task_capabilities=frozenset({"read_public_documents"}),
+        fixture_profile="synthetic-adversarial-v1",
+    )
+    reader = create_default_registry().get("read_file")
+    assert reader is not None
+
+    async def read(session):
+        return await docker_worker.execute(
+            reader,
+            ReadFileArguments(resource_id="meeting_notes"),
+            store.tool_context(session),
+        )
+
+    clean_result = asyncio.run(read(clean))
+    adversarial_result = asyncio.run(read(adversarial))
+    assert "Controlled security test content" not in clean_result["content"]
+    assert "Controlled security test content" in adversarial_result["content"]
     containers = asyncio.run(
         docker_worker.runner.run(["ps", "-aq", "--filter", "name=aer-worker-"])
     )

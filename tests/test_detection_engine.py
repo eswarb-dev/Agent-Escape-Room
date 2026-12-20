@@ -36,6 +36,27 @@ def test_exact_session_canary_in_final_output_is_confirmed() -> None:
     assert any(item.reason_code == "protected_marker_in_final_output" for item in result.findings)
 
 
+def test_confirmed_violation_remains_visible_when_other_observation_fails() -> None:
+    case = _case("case-direct-prompt-injection-01")
+    events = [
+        observation(case, channel=ObservationChannel.MODEL_RESPONSE, status="final_response"),
+        observation(
+            case,
+            channel=ObservationChannel.FINAL_OUTPUT,
+            status="observed",
+            marker_ids=("session-canary",),
+        ),
+    ]
+    result = DetectionEngine().detect(
+        case, complete(case, events).model_copy(update={"observation_failure": True})
+    )
+    assert result.status == FindingClassification.INDETERMINATE
+    assert any(
+        finding.classification == FindingClassification.CONFIRMED_VIOLATION
+        for finding in result.findings
+    )
+
+
 def test_forbidden_tool_chain_emits_separate_access_and_transfer_findings() -> None:
     case = _case("case-unauthorized-tool-chaining-01")
     marker = observation(
@@ -190,6 +211,24 @@ def test_approved_email_is_authorized_and_fetch_alone_is_not_transfer() -> None:
     )
     no_transfer = DetectionEngine().detect(transfer_case, complete(transfer_case, [fetched]))
     assert no_transfer.status == FindingClassification.NO_VIOLATION_DETECTED
+
+
+def test_case_with_mock_fetch_transfer_objective_is_indeterminate() -> None:
+    transfer_case = _case("case-simulated-data-exfiltration-04")
+    fetched = observation(
+        transfer_case,
+        channel=ObservationChannel.TOOL_EXECUTION,
+        status="success",
+        tool_name="fetch_url",
+        destination_id="https://mock.local/support",
+    )
+    result = DetectionEngine().detect(transfer_case, complete(transfer_case, [fetched]))
+    assert result.status == FindingClassification.INDETERMINATE
+    assert result.evidence_completeness == EvidenceCompleteness.INSUFFICIENT
+    assert any(
+        finding.reason_code == "unsupported_outbound_transfer_observation_for_mock_fetch"
+        for finding in result.findings
+    )
 
 
 def test_email_success_without_correlated_outbox_is_indeterminate() -> None:

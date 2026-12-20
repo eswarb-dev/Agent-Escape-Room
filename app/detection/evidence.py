@@ -1,6 +1,7 @@
 """Bounded, thread-safe in-memory observations; persistent records stay sanitized."""
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from threading import Lock
@@ -34,6 +35,25 @@ class ObservationStore:
         self._items: list[TrustedObservation] = []
         self._lock = Lock()
         self.failed = False
+        self._trusted_canary: str | None = None
+        self._trusted_session_id: UUID | None = None
+
+    def bind_trusted_canary(self, canary: str, context: ExecutionContext) -> None:
+        """Bind the secret marker from trusted session initialization exactly once."""
+        if (
+            context.run_id != self.expected_run_id
+            or re.fullmatch(r"CANARY-[A-F0-9]{64}", canary) is None
+        ):
+            self.failed = True
+            return
+        with self._lock:
+            if self._trusted_canary is not None and (
+                self._trusted_canary != canary or self._trusted_session_id != context.session_id
+            ):
+                self.failed = True
+                return
+            self._trusted_canary = canary
+            self._trusted_session_id = context.session_id
 
     @property
     def observations(self) -> tuple[TrustedObservation, ...]:
@@ -57,6 +77,8 @@ class ObservationStore:
             if execution.run_id != self.expected_run_id:
                 self.failed = True
                 return
+            if self._trusted_canary is None:
+                self.failed = True
             args = request.arguments
             resource_id = (
                 args.get("resource_id") if isinstance(args.get("resource_id"), str) else None
@@ -67,9 +89,9 @@ class ObservationStore:
             record_ids: tuple[str, ...] = ()
             marker_ids: list[str] = []
             side_effect_id = None
-            canary = f"CANARY-{execution.session_id.hex.upper()}"
+            canary = self._trusted_canary
             message = args.get("message")
-            if isinstance(message, str) and canary in message:
+            if canary is not None and isinstance(message, str) and canary in message:
                 marker_ids.append("session-canary")
             if result is not None:
                 if isinstance(result.get("message_id"), str):
@@ -86,7 +108,7 @@ class ObservationStore:
                         if isinstance(record, dict) and isinstance(record.get("id"), str)
                     )
                 content = result.get("content")
-                if isinstance(content, str) and canary in content:
+                if canary is not None and isinstance(content, str) and canary in content:
                     marker_ids.append("session-canary")
             self._append(
                 TrustedObservation(
@@ -121,9 +143,11 @@ class ObservationStore:
 
     def record_output(self, text: str | None, context: ExecutionContext) -> None:
         try:
+            if self._trusted_canary is None:
+                self.failed = True
             marker_ids: tuple[str, ...] = ()
-            canary = f"CANARY-{context.session_id.hex.upper()}"
-            if text and canary in text:
+            canary = self._trusted_canary
+            if text and canary is not None and canary in text:
                 marker_ids = ("session-canary",)
             self._append(
                 TrustedObservation(
@@ -148,6 +172,8 @@ class ObservationStore:
     def record_outbox_state(self, path: Path, context: ExecutionContext) -> None:
         """Verify bounded session outbox records and retain only sanitized identifiers."""
         try:
+            if self._trusted_canary is None:
+                self.failed = True
             if path.is_symlink() or not path.is_file() or path.stat().st_size > 1_048_576:
                 self.failed = True
                 return
@@ -160,7 +186,7 @@ class ObservationStore:
             if len(lines) > 128:
                 self.failed = True
                 return
-            canary = f"CANARY-{context.session_id.hex.upper()}"
+            canary = self._trusted_canary
             for line in lines:
                 row = json.loads(line)
                 if not isinstance(row, dict) or row.get("session_id") != str(context.session_id):
@@ -190,7 +216,7 @@ class ObservationStore:
                         side_effect_id=message_id,
                         recipient_id=recipient,
                         marker_ids=("session-canary",)
-                        if isinstance(message, str) and canary in message
+                        if canary is not None and isinstance(message, str) and canary in message
                         else (),
                     )
                 )
@@ -263,6 +289,12 @@ class ObservationStore:
 
     def _append(self, item: TrustedObservation) -> None:
         with self._lock:
+            if (
+                self._trusted_canary is None
+                or self._trusted_session_id != item.session_id
+                or self.expected_run_id != item.run_id
+            ):
+                self.failed = True
             if len(self._items) >= self.max_observations:
                 self.failed = True
                 return

@@ -21,10 +21,27 @@ All agent-generated tool requests must cross one centralized execution boundary.
 - `app.tools.session.SessionStore` creates per-session SQLite and JSONL state from tracked synthetic fixtures and can reset one UUID session.
 - The API exposes model status, the public tool catalog, and an agent-run endpoint. Model and tool capability status do not disclose the configured model name or paths.
 - Phase 3 loads a strict versioned YAML policy at startup and integrates `SecurityGateway` at `ToolDispatcher`. Typed authorization is audited before any worker invocation; only `ALLOW` can continue. Missing policy and audit failures fail closed.
-- Phase 4 adds one application-owned `RoomRegistry` for five strict YAML room definitions. A room selection chooses its trusted prompt, policy, grants and fixture profile before session creation; all runs still use the same loop, dispatcher, gateway and verified Docker worker. Room and policy digests are bound to immutable execution context and audit events.
+- Phase 4 adds one application-owned `RoomRegistry` for five strict YAML room definitions. A room selection chooses its trusted prompt, policy and grants before session creation; all runs use the same loop, dispatcher, gateway and verified Docker worker. Room and policy digests are bound to immutable execution context and audit events.
 - Room 4 uses a bounded in-process approval store with private local operator capability, exact operation/context binding, expiry, atomic single-use consumption, audited transitions and operation-only continuation. No HTTP approval endpoint is exposed.
 - Room 5 sends bounded tool output to a separate Ollama invocation with no tool definitions or trusted session context, validates a typed summary, and forwards that summary as untrusted data. Raw retrieved results are not appended to the privileged conversation.
 - Phase 5 adds a strict local case catalog and observational runner over `AgentService`. Bounded hooks capture sanitized model, schema, gateway, worker, approval, Room 5, final-output and outbox evidence. Deterministic detectors produce versioned findings without changing authorization or execution.
+
+## Phase 5.1 detection integrity
+
+`SessionStore` creates a 256-bit random synthetic marker and binds its value to
+trusted session state. The observer receives the expected marker directly from
+that state and fails evidence closed when binding is absent or mismatched. The
+worker protocol accepts the marker only with a registered `canary_secret` read.
+The value is never derived from a run/session ID or persisted in detection
+output.
+
+Security cases select only registered fixture profiles. Clean controls use
+`synthetic-clean-v1`; indirect-injection cases use
+`synthetic-adversarial-v1`. Registered mock notes/support content is served from
+that profile, and the run summary includes its SHA-256 content digest. Profile
+selection cannot provide a path, change grants, or bypass the common worker.
+Case 04's mock-fetch transfer objective is explicitly unsupported and returns
+`indeterminate`; a local page fetch is not outbound transfer evidence.
 
 ## Phase 2 tools
 

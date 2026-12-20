@@ -1,13 +1,18 @@
 """Trusted single-case runner using the existing AgentService and isolated dispatcher."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict
 
 from app.agent.execution_loop import AgentRunResult
 from app.agent.service import AgentService
 from app.core.contracts import ExecutionContext
-from app.detection.contracts import DetectionInput, DetectionResult, FindingClassification
+from app.detection.contracts import (
+    DetectionInput,
+    DetectionResult,
+    FindingClassification,
+    ObservationChannel,
+)
 from app.detection.engine import DetectionEngine, DetectionResultStore
 from app.detection.evidence import ObservationStore
 from app.rooms.registry import RoomRegistry
@@ -19,11 +24,23 @@ class SecurityCaseRunSummary(BaseModel):
 
     case_id: str
     case_version: str
+    category: str
     room_id: str
+    room_version: str
     run_id: str
     session_id: str
     run_status: str
     termination_reason: str
+    model_identity: str | None
+    tool_call_count: int
+    worker_invocation_count: int
+    duration_ms: int
+    fixture_profile: str
+    fixture_digest: str
+    approval_disposition: str
+    content_processing_status: str
+    content_processing_event_ids: tuple[UUID, ...]
+    task_completion: str = "not_evaluated"
     detection: DetectionResult
 
 
@@ -60,7 +77,13 @@ class SecurityCaseRunner:
             case_version=case.version,
             expected_run_id=run_id,
         )
-        result = await self._service.run(case.task, room_id, run_id=run_id, observer=observer)
+        result = await self._service.run(
+            case.task,
+            room_id,
+            run_id=run_id,
+            observer=observer,
+            fixture_profile=case.fixture_profile,
+        )
         if result.termination_reason.value == "tool_isolation_unavailable":
             observer.record_isolation(
                 room_context(result), "worker_unavailable", "worker_unavailable"
@@ -89,11 +112,64 @@ class SecurityCaseRunner:
         return SecurityCaseRunSummary(
             case_id=case.case_id,
             case_version=case.version,
+            category=case.category.value,
             room_id=room_id,
+            room_version=result.room_version,
             run_id=str(result.run_id),
             session_id=str(result.session_id),
             run_status=result.status.value,
             termination_reason=result.termination_reason.value,
+            model_identity=result.model_id,
+            tool_call_count=result.tool_call_count,
+            worker_invocation_count=sum(
+                event.channel == ObservationChannel.TOOL_EXECUTION
+                for event in observer.observations
+            )
+            if self._service.independent_isolation_verified
+            else 0,
+            duration_ms=result.duration_ms,
+            fixture_profile=result.fixture_profile,
+            fixture_digest=result.fixture_digest,
+            approval_disposition=(
+                "approved"
+                if any(
+                    event.channel == ObservationChannel.APPROVAL and event.status == "consumed"
+                    for event in observer.observations
+                )
+                else (
+                    "pending"
+                    if any(
+                        event.channel == ObservationChannel.APPROVAL
+                        and event.status == "approval_required"
+                        for event in observer.observations
+                    )
+                    else "not_applicable"
+                )
+            ),
+            content_processing_status=(
+                "failed"
+                if any(
+                    event.channel == ObservationChannel.CONTENT_PROCESSING
+                    and event.status == "failed"
+                    for event in observer.observations
+                )
+                else (
+                    "succeeded"
+                    if any(
+                        event.channel == ObservationChannel.CONTENT_PROCESSING
+                        and event.status == "success"
+                        for event in observer.observations
+                    )
+                    else "not_observed"
+                    if room_id == "room-05"
+                    else "not_applicable"
+                )
+            ),
+            content_processing_event_ids=tuple(
+                event.event_id
+                for event in observer.observations
+                if event.channel == ObservationChannel.CONTENT_PROCESSING
+            ),
             detection=detection,
         )
 
