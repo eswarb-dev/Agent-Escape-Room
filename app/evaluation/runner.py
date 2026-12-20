@@ -72,6 +72,7 @@ class EvaluationRunner:
                 continue
             started = time.monotonic()
             attempt_id = self.store.start_trial(trial) if self.store is not None else None
+            result = None
             try:
                 async with asyncio.timeout(deadline_seconds):
                     result = await self.case_runner.run(trial.case_id, trial.room_id)
@@ -166,6 +167,8 @@ class EvaluationRunner:
                 raise
             outcomes.append(outcome)
             if self.store is not None:
+                if result is not None and outcome.finding_ids:
+                    self.store.record_trusted_findings(outcome, result.detection.findings)
                 self.store.record_trial(outcome)
             if on_trial is not None:
                 maybe_awaitable = on_trial(outcome)

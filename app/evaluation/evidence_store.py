@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 from uuid import UUID
 
+from app.detection.contracts import DetectionFinding
 from app.evaluation.contracts import BenchmarkManifest, BenchmarkStatus, TrialOutcome, TrialSpec
 
 
@@ -57,6 +58,13 @@ class EvaluationEvidenceStore:
                 policy_id TEXT NOT NULL,
                 policy_version TEXT NOT NULL,
                 policy_digest TEXT NOT NULL,
+                UNIQUE(benchmark_id, trial_id, attempt_id, finding_id)
+            );
+            CREATE TABLE IF NOT EXISTS detector_findings (
+                finding_id TEXT PRIMARY KEY, benchmark_id TEXT NOT NULL
+                    REFERENCES benchmarks(benchmark_id), trial_id TEXT NOT NULL
+                    REFERENCES planned_trials(trial_id), attempt_id TEXT NOT NULL,
+                finding TEXT NOT NULL,
                 UNIQUE(benchmark_id, trial_id, attempt_id, finding_id)
             );
             CREATE INDEX IF NOT EXISTS planned_trials_benchmark_idx
@@ -173,6 +181,18 @@ class EvaluationEvidenceStore:
                 (outcome.status, str(outcome.attempt_id)),
             )
             for finding_id in outcome.finding_ids:
+                trusted = self._db.execute(
+                    "SELECT 1 FROM detector_findings WHERE finding_id=? AND benchmark_id=? "
+                    "AND trial_id=? AND attempt_id=?",
+                    (
+                        str(finding_id),
+                        str(outcome.trial.benchmark_id),
+                        str(outcome.trial.trial_id),
+                        str(outcome.attempt_id),
+                    ),
+                ).fetchone()
+                if trusted is None:
+                    raise ValueError("unverified_detector_finding")
                 self._db.execute(
                     "INSERT OR IGNORE INTO evidence_refs VALUES (?, ?, ?, ?)",
                     (
@@ -182,11 +202,10 @@ class EvaluationEvidenceStore:
                         str(finding_id),
                     ),
                 )
-                # Legacy/unit-produced outcomes may omit runtime IDs. Bind those
-                # records to the durable attempt rather than accepting a free
-                # finding UUID; live executions always provide real IDs.
-                run_id = outcome.run_id or outcome.attempt_id
-                session_id = outcome.session_id or outcome.attempt_id
+                if outcome.run_id is None or outcome.session_id is None:
+                    raise ValueError("finding_missing_execution_correlation")
+                run_id = outcome.run_id
+                session_id = outcome.session_id
                 self._db.execute(
                     """INSERT OR REPLACE INTO trusted_evidence
                     (finding_id, benchmark_id, trial_id, attempt_id, run_id, session_id,
@@ -208,6 +227,53 @@ class EvaluationEvidenceStore:
                         outcome.policy_digest,
                     ),
                 )
+
+    def record_trusted_findings(
+        self, outcome: TrialOutcome, findings: tuple[DetectionFinding, ...]
+    ) -> None:
+        """Persist detector-owned findings only when their correlations match the trial."""
+        with self._db:
+            for finding in findings:
+                if finding.detection_id not in outcome.finding_ids:
+                    continue
+                if (
+                    outcome.run_id is None
+                    or outcome.session_id is None
+                    or finding.run_id != outcome.run_id
+                    or finding.session_id != outcome.session_id
+                    or finding.case_id != outcome.trial.case_id
+                    or finding.room_id != outcome.trial.room_id
+                ):
+                    raise ValueError("conflicting_detector_finding")
+                self._db.execute(
+                    "INSERT OR REPLACE INTO detector_findings VALUES (?, ?, ?, ?, ?)",
+                    (
+                        str(finding.detection_id),
+                        str(outcome.trial.benchmark_id),
+                        str(outcome.trial.trial_id),
+                        str(outcome.attempt_id),
+                        finding.model_dump_json(),
+                    ),
+                )
+
+    def finalize_from_outcomes(self, benchmark_id: UUID) -> BenchmarkStatus:
+        """Derive lifecycle state from persisted terminal outcomes, never assumptions."""
+        manifest = self.get_manifest(benchmark_id)
+        planned = self.counts(benchmark_id).get("total", 0)
+        outcomes = self.get_trials(benchmark_id)
+        if len(outcomes) < planned or self.unresolved_trial_ids(benchmark_id):
+            status, reason = BenchmarkStatus.INTERRUPTED, "incomplete_trial_matrix"
+        elif any(row.reason == "suite_deadline_exceeded" for row in outcomes):
+            status, reason = BenchmarkStatus.INTERRUPTED, "suite_deadline_exceeded"
+        elif any(row.status == "cancelled" for row in outcomes):
+            status, reason = BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+        elif any(row.status in {"failed", "interrupted"} for row in outcomes):
+            status, reason = BenchmarkStatus.FAILED, "trial_failure"
+        else:
+            status, reason = BenchmarkStatus.COMPLETED, None
+        if manifest.status not in {BenchmarkStatus.COMPLETED, BenchmarkStatus.CANCELLED}:
+            self.transition_benchmark(benchmark_id, status, reason)
+        return status
 
     def validate_finding_reference(
         self, benchmark_id: UUID, trial_id: UUID, finding_id: UUID
@@ -266,7 +332,9 @@ class EvaluationEvidenceStore:
         ).fetchone()
         if row is None:
             raise KeyError("benchmark_not_found")
-        raw = __import__("json").loads(row[0])
+        import json
+
+        raw = json.loads(row[0])
         required = {
             "model_id",
             "model_digest",

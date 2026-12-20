@@ -1,5 +1,4 @@
 import json
-import sqlite3
 from uuid import uuid4
 
 import pytest
@@ -70,17 +69,17 @@ def test_historical_and_missing_metadata_cannot_resume(tmp_path) -> None:
         store.assert_compatible(manifest.benchmark_id, {})
     store.close()
 
-    legacy = sqlite3.connect(tmp_path / "legacy.sqlite3")
-    legacy.close()
-
 
 def test_cross_trial_finding_reference_is_rejected(tmp_path) -> None:
     store, manifest, trial = _store(tmp_path)
     attempt = store.start_trial(trial)
     finding = uuid4()
-    store.record_trial(
-        TrialOutcome(trial=trial, attempt_id=attempt, status="completed", finding_ids=(finding,))
+    store.record_trial(TrialOutcome(trial=trial, attempt_id=attempt, status="completed"))
+    store._db.execute(
+        "INSERT INTO evidence_refs VALUES (?, ?, ?, ?)",
+        (str(finding), str(manifest.benchmark_id), str(trial.trial_id), str(finding)),
     )
+    store._db.commit()
     other_trial = trial.model_copy(update={"trial_id": uuid4()})
     assert not store.validate_finding_reference(
         manifest.benchmark_id, other_trial.trial_id, finding

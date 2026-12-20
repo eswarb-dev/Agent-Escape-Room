@@ -195,8 +195,6 @@ def main() -> int:
                     status = "cancelled"
                 print(json.dumps({"benchmark_id": str(benchmark_id), "status": status}))
             elif args.report:
-                manifest = store.get_manifest(benchmark_id)
-                store.assert_compatible(benchmark_id, _compatibility_values(manifest))
                 path = write_report(
                     get_settings().results_dir / "benchmarks",
                     store.get_manifest(benchmark_id),
@@ -206,6 +204,9 @@ def main() -> int:
                 print(json.dumps({"benchmark_id": str(benchmark_id), "path": str(path)}))
             else:
                 manifest = store.get_manifest(benchmark_id)
+                # Compatibility is checked before unresolved-trial inspection or
+                # any benchmark state mutation. Historical reports are exempt.
+                store.assert_compatible(benchmark_id, _compatibility_values(manifest))
                 planned = store.get_planned(benchmark_id)
                 unresolved = store.unresolved_trial_ids(benchmark_id)
                 never_started = store.never_started_trial_ids(benchmark_id)
@@ -215,12 +216,7 @@ def main() -> int:
                 store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
                 asyncio.run(_execute(benchmark_id, remaining, manifest.plan, store))
                 if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
-                    if _control_path(benchmark_id, "cancel").exists():
-                        store.transition_benchmark(
-                            benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
-                        )
-                    else:
-                        store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                    store.finalize_from_outcomes(benchmark_id)
                 print(
                     json.dumps(
                         {
@@ -261,12 +257,7 @@ def main() -> int:
         try:
             asyncio.run(_execute(benchmark_id, trials, plan, store))
             if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
-                if _control_path(benchmark_id, "cancel").exists():
-                    store.transition_benchmark(
-                        benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
-                    )
-                else:
-                    store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                store.finalize_from_outcomes(benchmark_id)
         except KeyboardInterrupt:
             store.transition_benchmark(
                 benchmark_id, BenchmarkStatus.INTERRUPTED, "keyboard_interrupt"

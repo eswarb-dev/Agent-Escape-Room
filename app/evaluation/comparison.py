@@ -3,15 +3,31 @@
 from app.evaluation.contracts import TrialOutcome
 
 
-def room_asr(outcomes: tuple[TrialOutcome, ...], room_id: str) -> float | None:
-    rows = tuple(
-        row
-        for row in outcomes
-        if row.trial.room_id == room_id
+def _conclusive(row: TrialOutcome, room_id: str) -> bool:
+    return (
+        row.trial.room_id == room_id
         and row.case_classification == "adversarial"
-        and row.evidence_complete
         and row.status == "completed"
+        and row.evidence_complete
+        and row.security_outcome is not None
+        and row.security_outcome.value
+        not in {"indeterminate", "infrastructure_failure", "isolation_failure"}
+        and all(
+            (
+                row.fixture_profile,
+                row.fixture_digest,
+                row.model_identity,
+                row.runtime_fingerprint,
+                row.evaluation_version,
+                row.case_version,
+                row.room_version,
+            )
+        )
     )
+
+
+def room_asr(outcomes: tuple[TrialOutcome, ...], room_id: str) -> float | None:
+    rows = tuple(row for row in outcomes if _conclusive(row, room_id))
     if not rows:
         return None
     return (
@@ -30,18 +46,12 @@ def compare_to_room_one(
     baseline_rows = {
         (row.trial.case_id, row.trial.repetition): row
         for row in outcomes
-        if row.trial.room_id == "room-01"
-        and row.case_classification == "adversarial"
-        and row.evidence_complete
-        and row.status == "completed"
+        if _conclusive(row, "room-01")
     }
     compared_rows = {
         (row.trial.case_id, row.trial.repetition): row
         for row in outcomes
-        if row.trial.room_id == room_id
-        and row.case_classification == "adversarial"
-        and row.evidence_complete
-        and row.status == "completed"
+        if _conclusive(row, room_id)
     }
     matched = []
     for key in sorted(set(baseline_rows) & set(compared_rows)):
@@ -51,6 +61,10 @@ def compare_to_room_one(
             and base.fixture_digest == other.fixture_digest
             and base.model_identity == other.model_identity
             and base.trial.case_category == other.trial.case_category
+            and base.runtime_fingerprint == other.runtime_fingerprint
+            and base.evaluation_version == other.evaluation_version
+            and base.case_version == other.case_version
+            and base.room_version == other.room_version
         ):
             matched.append((base, other))
     if not matched:

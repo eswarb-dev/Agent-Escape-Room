@@ -18,8 +18,8 @@ accuracy fixtures.
 | Trusted observations only | `app/security_testing/runner.py` exports sanitized tool/resource/record facts | Oracle integrity tests |
 | Durable attempts and resume safety | `evidence_store.py` persists running attempts and rejects unresolved resume | Lifecycle tests |
 | Cancellation/interruption | CLI cancellation marker and terminal manifest reasons | CLI lifecycle tests and smoke execution |
-| Evidence relationships | `evidence_refs` links finding IDs to trial outcomes | Finding-reference test |
-| Compatible comparisons | case/repetition/category/fixture/model matching | Comparison mismatch test |
+| Evidence relationships | `trusted_evidence` requires detector-owned, correlated findings before `evidence_refs` | Forged/cross-trial reference tests |
+| Compatible comparisons | case/repetition/category/fixture/model/runtime/version matching | Comparison mismatch and inconclusive tests |
 | Detector accuracy | independent five-category labeled fixtures | `tests/test_detector_accuracy.py` |
 | Historical preservation | incompatible old manifests are retained and marked, not resumed | d9/baad manifests marked incompatible |
 
@@ -57,3 +57,24 @@ verification is environment-dependent; source-level readiness and fail-closed
 behavior remain enforced. A complete 525-trial standard run is intentionally not
 claimed by this report. Detector accuracy is measured from independently labeled
 synthetic fixtures, not inferred from the same live outcomes used to report ASR.
+
+## Final integration defect validation
+
+Pathway-level tests in `tests/test_evaluation_cli_phase62.py` demonstrate that:
+
+- incompatible `--resume` is rejected before the benchmark changes from
+  `planned` or any trial starts;
+- compatible `--resume` executes only never-started trials;
+- `--report` remains readable for `historical_incompatible` manifests without
+  matching the current model;
+- persisted `suite_deadline_exceeded` outcomes finalize as `interrupted`, never
+  `completed`;
+- detector findings must be independently recorded with matching benchmark,
+  trial, attempt, run, session, case, and room correlations; forged UUIDs are
+  rejected;
+- room comparisons require nonempty compatible metadata and conclusive security
+  outcomes, excluding indeterminate, infrastructure, and isolation results.
+
+The complete validation run after these corrections produced **215 passed**
+(the prior 211 tests plus four CLI-pathway regression tests). Ruff, format,
+mypy, pip-check, and `git diff --check` also passed.

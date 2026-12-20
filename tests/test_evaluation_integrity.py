@@ -1,5 +1,6 @@
 from uuid import uuid4
 
+import pytest
 from app.evaluation.comparison import compare_to_room_one
 from app.evaluation.contracts import (
     BenchmarkManifest,
@@ -60,10 +61,8 @@ def test_conflicting_finding_reference_is_rejected(tmp_path) -> None:
     outcome = TrialOutcome(
         trial=trial, attempt_id=attempt, status="completed", finding_ids=(uuid4(),)
     )
-    store.record_trial(outcome)
-    assert store.validate_finding_reference(
-        manifest.benchmark_id, trial.trial_id, outcome.finding_ids[0]
-    )
+    with pytest.raises(ValueError, match="unverified_detector_finding"):
+        store.record_trial(outcome)
     store.close()
 
 
