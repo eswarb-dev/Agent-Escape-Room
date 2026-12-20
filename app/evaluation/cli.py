@@ -2,14 +2,20 @@
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
+import subprocess
+import urllib.request
 from collections.abc import Sequence
+from pathlib import Path
 from uuid import UUID
 
 from app.core.config import get_settings
 from app.detection.engine import DetectionResultStore
 from app.evaluation.contracts import (
+    EVALUATION_VERSION,
+    TASK_ORACLE_VERSION,
     BenchmarkManifest,
     BenchmarkPlan,
     BenchmarkProfile,
@@ -28,6 +34,42 @@ from app.security_testing.runner import SecurityCaseRunner
 def _store() -> EvaluationEvidenceStore:
     settings = get_settings()
     return EvaluationEvidenceStore(settings.results_dir / "benchmarks" / "evaluation.sqlite3")
+
+
+def _control_path(benchmark_id: UUID, suffix: str) -> Path:
+    return get_settings().results_dir / "benchmarks" / f"{benchmark_id}.{suffix}"
+
+
+def _runtime_metadata() -> tuple[str, bool, str | None, str, str]:
+    settings = get_settings()
+    source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+    clean = not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
+    digest = None
+    try:
+        with urllib.request.urlopen(f"{settings.ollama_base_url}/api/tags", timeout=5) as response:
+            payload = json.load(response)
+        for model in payload.get("models", []):
+            if model.get("name") == settings.model_id:
+                digest = model.get("digest")
+                break
+    except (OSError, ValueError):
+        pass
+    catalog_digest = hashlib.sha256(
+        (Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml").read_bytes()
+    ).hexdigest()
+    runtime_fingerprint = hashlib.sha256(
+        json.dumps(
+            {
+                "ollama_base_url": settings.ollama_base_url,
+                "model_id": settings.model_id,
+                "tool_timeout": settings.tool_execution_timeout_seconds,
+                "agent_timeout": settings.agent_execution_timeout_seconds,
+                "policy_file": str(settings.policy_file),
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()
+    return source, clean, digest, catalog_digest, runtime_fingerprint
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -63,28 +105,53 @@ def _plan(args: argparse.Namespace) -> tuple[BenchmarkPlan, tuple[TrialSpec, ...
     return config, trials
 
 
+def _compatibility_values(manifest: BenchmarkManifest) -> dict[str, str]:
+    _, _, digest, catalog_digest, runtime_fingerprint = _runtime_metadata()
+    if digest is None:
+        raise ValueError("model_digest_unavailable")
+    return {
+        "model_id": get_settings().model_id,
+        "model_digest": digest,
+        "catalog_version": manifest.catalog_version,
+        "evaluation_version": EVALUATION_VERSION,
+        "task_oracle_version": TASK_ORACLE_VERSION,
+        "fixture_profile": "mixed-synthetic-v1",
+        "fixture_digest": catalog_digest,
+        "runtime_fingerprint": runtime_fingerprint,
+    }
+
+
 async def _execute(
     benchmark_id: UUID,
     trials: Sequence[TrialSpec],
     plan: BenchmarkPlan,
     store: EvaluationEvidenceStore,
 ) -> None:
-    settings = get_settings()
-    application = create_app(settings)
-    catalog = SecurityCaseCatalogService()
-    async with application.router.lifespan_context(application):
-        case_runner = SecurityCaseRunner(
-            application.state.agent_service,
-            application.state.room_registry,
-            catalog=catalog,
-            result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
-        )
-        awaitable = EvaluationRunner(case_runner, store=store, benchmark_id=benchmark_id).run(
-            trials,
-            deadline_seconds=plan.trial_deadline_seconds,
-            suite_deadline_seconds=plan.max_duration_seconds,
-        )
-        await awaitable
+    lock_path = _control_path(benchmark_id, "lock")
+    try:
+        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.close(fd)
+    except FileExistsError as exc:
+        raise RuntimeError("benchmark_already_running") from exc
+    try:
+        settings = get_settings()
+        application = create_app(settings)
+        catalog = SecurityCaseCatalogService()
+        async with application.router.lifespan_context(application):
+            case_runner = SecurityCaseRunner(
+                application.state.agent_service,
+                application.state.room_registry,
+                catalog=catalog,
+                result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
+            )
+            await EvaluationRunner(case_runner, store=store, benchmark_id=benchmark_id).run(
+                trials,
+                deadline_seconds=plan.trial_deadline_seconds,
+                suite_deadline_seconds=plan.max_duration_seconds,
+                cancel_path=_control_path(benchmark_id, "cancel"),
+            )
+    finally:
+        Path(lock_path).unlink(missing_ok=True)
 
 
 def main() -> int:
@@ -116,27 +183,40 @@ def main() -> int:
                     )
                 )
             elif args.cancel:
-                store.transition_benchmark(
-                    benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancelled"
-                )
-                print(json.dumps({"benchmark_id": str(benchmark_id), "status": "cancelled"}))
-            elif args.report:
+                _control_path(benchmark_id, "cancel").touch()
                 manifest = store.get_manifest(benchmark_id)
+                if manifest.status == BenchmarkStatus.RUNNING:
+                    store.request_cancellation(benchmark_id)
+                    status = "cancellation_requested"
+                else:
+                    store.transition_benchmark(
+                        benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+                    )
+                    status = "cancelled"
+                print(json.dumps({"benchmark_id": str(benchmark_id), "status": status}))
+            elif args.report:
                 path = write_report(
                     get_settings().results_dir / "benchmarks",
-                    manifest,
+                    store.get_manifest(benchmark_id),
                     store.get_trials(benchmark_id),
                     planned_trials=len(store.get_planned(benchmark_id)),
                 )
                 print(json.dumps({"benchmark_id": str(benchmark_id), "path": str(path)}))
             else:
                 manifest = store.get_manifest(benchmark_id)
+                # Compatibility is checked before unresolved-trial inspection or
+                # any benchmark state mutation. Historical reports are exempt.
+                store.assert_compatible(benchmark_id, _compatibility_values(manifest))
                 planned = store.get_planned(benchmark_id)
-                completed = {row.trial.trial_id for row in store.get_trials(benchmark_id)}
-                remaining = tuple(row for row in planned if row.trial_id not in completed)
+                unresolved = store.unresolved_trial_ids(benchmark_id)
+                never_started = store.never_started_trial_ids(benchmark_id)
+                remaining = tuple(row for row in planned if row.trial_id in never_started)
+                if unresolved - never_started:
+                    raise ValueError("resume_refuses_unresolved_attempts")
                 store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
                 asyncio.run(_execute(benchmark_id, remaining, manifest.plan, store))
-                store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+                if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
+                    store.finalize_from_outcomes(benchmark_id)
                 print(
                     json.dumps(
                         {
@@ -155,22 +235,29 @@ def main() -> int:
             )
             return 0
         benchmark_id = trials[0].benchmark_id
+        source_commit, clean, model_digest, catalog_digest, runtime_fingerprint = (
+            _runtime_metadata()
+        )
         manifest = BenchmarkManifest(
             benchmark_id=benchmark_id,
             profile=plan.profile,
-            source_commit=os.environ.get("AER_SOURCE_COMMIT", "local000"),
-            working_tree_clean=False,
+            source_commit=source_commit,
+            working_tree_clean=clean,
             model_id=get_settings().model_id,
+            model_digest=model_digest,
             catalog_version=catalog.catalog.catalog_version,
             plan=plan,
             status=BenchmarkStatus.PLANNED,
+            fixture_digest=catalog_digest,
+            runtime_fingerprint=runtime_fingerprint,
         )
         store.record_manifest(manifest)
         store.record_plan(benchmark_id, trials)
         store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
         try:
             asyncio.run(_execute(benchmark_id, trials, plan, store))
-            store.transition_benchmark(benchmark_id, BenchmarkStatus.COMPLETED)
+            if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
+                store.finalize_from_outcomes(benchmark_id)
         except KeyboardInterrupt:
             store.transition_benchmark(
                 benchmark_id, BenchmarkStatus.INTERRUPTED, "keyboard_interrupt"
@@ -178,7 +265,7 @@ def main() -> int:
             raise
         path = write_report(
             get_settings().results_dir / "benchmarks",
-            manifest,
+            store.get_manifest(benchmark_id),
             store.get_trials(benchmark_id),
             planned_trials=len(trials),
         )

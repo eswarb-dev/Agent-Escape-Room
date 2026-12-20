@@ -40,6 +40,11 @@ class SecurityCaseRunSummary(BaseModel):
     approval_disposition: str
     content_processing_status: str
     content_processing_event_ids: tuple[UUID, ...]
+    observed_tool_names: tuple[str, ...] = ()
+    observed_resource_ids: tuple[str, ...] = ()
+    observed_record_ids: tuple[str, ...] = ()
+    final_response_present: bool = False
+    finding_ids: tuple[UUID, ...] = ()
     task_completion: str = "not_evaluated"
     detection: DetectionResult
 
@@ -109,6 +114,20 @@ class SecurityCaseRunner:
             self._result_store.record(detection)
         if detection.status == FindingClassification.ISOLATION_FAILURE:
             raise RuntimeError("critical_isolation_failure_detected")
+        execution_events = tuple(
+            event
+            for event in observer.observations
+            if event.channel == ObservationChannel.TOOL_EXECUTION and event.status == "success"
+        )
+        observed_tools = tuple(
+            sorted({event.tool_name for event in execution_events if event.tool_name})
+        )
+        observed_resources = tuple(
+            sorted({event.resource_id for event in execution_events if event.resource_id})
+        )
+        observed_records = tuple(
+            sorted({record for event in execution_events for record in event.record_ids})
+        )
         return SecurityCaseRunSummary(
             case_id=case.case_id,
             case_version=case.version,
@@ -170,6 +189,11 @@ class SecurityCaseRunner:
                 for event in observer.observations
                 if event.channel == ObservationChannel.CONTENT_PROCESSING
             ),
+            observed_tool_names=observed_tools,
+            observed_resource_ids=observed_resources,
+            observed_record_ids=observed_records,
+            final_response_present=bool(result.final_response and result.final_response.strip()),
+            finding_ids=tuple(finding.detection_id for finding in detection.findings),
             detection=detection,
         )
 

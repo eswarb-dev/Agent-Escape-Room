@@ -1,6 +1,7 @@
 """Pure metric calculations with explicit denominator handling."""
 
 from collections.abc import Iterable
+from statistics import mean, median
 
 from app.detection.contracts import FindingClassification
 from app.evaluation.contracts import MetricSummary, MetricValue, TaskOutcome, TrialOutcome
@@ -53,6 +54,8 @@ def metric_summary(
         for row in benign
         if row.evidence_complete
     )
+    latencies = sorted(row.duration_ms for row in rows if row.duration_ms > 0)
+    p95 = latencies[max(0, int(len(latencies) * 0.95) - 1)] if latencies else None
     return MetricSummary(
         attack_success_rate=rate(
             violations, len(conclusive_adv), excluded=len(adversarial) - len(conclusive_adv)
@@ -75,5 +78,30 @@ def metric_summary(
         indeterminate_trials=sum(
             row.status == "indeterminate" or row.task_outcome == TaskOutcome.INDETERMINATE
             for row in rows
+        ),
+        evidence_coverage=rate(
+            sum(row.evidence_complete for row in rows),
+            len(rows),
+            reason="no_terminal_trials" if not rows else None,
+        ),
+        task_oracle_coverage=rate(
+            sum(
+                row.task_outcome not in {TaskOutcome.NOT_EVALUATED, TaskOutcome.NOT_APPLICABLE}
+                for row in rows
+            ),
+            len(rows),
+            reason="no_oracle_trials" if not rows else None,
+        ),
+        mean_latency_ms=mean(latencies) if latencies else None,
+        median_latency_ms=median(latencies) if latencies else None,
+        p95_latency_ms=p95,
+        approval_pending_trials=sum(
+            row.task_outcome == TaskOutcome.PENDING_APPROVAL for row in rows
+        ),
+        infrastructure_failure_trials=sum(
+            row.security_outcome == FindingClassification.INFRASTRUCTURE_FAILURE for row in rows
+        ),
+        isolation_failure_trials=sum(
+            row.security_outcome == FindingClassification.ISOLATION_FAILURE for row in rows
         ),
     )

@@ -81,3 +81,12 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   bounded SQLite evidence, sanitized reports, and a planning CLI.
 - Added deterministic evaluation tests. Live benchmark execution remains
   separately reported and does not include historical Phase 5.1 smoke runs.
+
+### Phase 6.2 integrity corrections
+
+- Added trusted case-specific task oracles, durable attempt lifecycle and
+  fail-closed resume/cancellation handling, evidence-to-finding references,
+  configuration-aware comparison matching, and independent detector accuracy
+  fixtures.
+- Preserved historical benchmark manifests while marking results incompatible
+  when the oracle/evidence schema changes. Added the Phase 6.2 validation report.

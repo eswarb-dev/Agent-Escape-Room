@@ -32,6 +32,7 @@ Contributor identity and authentication must be verified anew at every phase. Ne
 
 ## Phase 6 implementation note
 
-Phase 6 evaluation source is implemented on `feat/phase-06-evaluation` and
-requires protected-branch review and integration. Phases 7–8 remain
+Phase 6 evaluation source is implemented on `fix/phase-06.2-evaluation-integrity`
+with protected-branch review pending. Phase 6.2 adds objective task oracles,
+durable lifecycle integrity, and evidence relationships. Phases 7–8 remain
 unimplemented and require explicit authorization.
