@@ -64,3 +64,6 @@ Phase 2 adds the asynchronous Ollama adapter, custom bounded execution loop, fix
 ## Phase 4 — controlled rooms
 
 The local research API provides five application-registered synthetic rooms with progressive model and policy controls. Requests without a room selection retain the protected-development defaults. Rooms 1–2 share experimental permissions to isolate the system-prompt comparison; Room 3 applies narrower deterministic tool/resource rules; Room 4 adds local operation-bound approval; Room 5 adds tool-less processing for retrieved data. Every room uses the same central dispatcher and independent Docker worker. See [Escape Rooms](ESCAPE_ROOMS.md), [the security matrix](ROOM_SECURITY_MATRIX.md), and the Phase 4 validation report. Phase 5 adds a separate local catalog and detection runner; Phase 6–8 work requires explicit authorization.
+
+Phase 6 adds a local observational evaluation and benchmarking layer. It does
+not grant permissions, approve operations, or replace the existing runtime.
