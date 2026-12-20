@@ -32,6 +32,15 @@ violations, and one indeterminate trial. The observed adversarial rates are
 reported with explicit denominators and exclusions; they are not claims of
 absolute security.
 
+After the lifecycle/compatibility corrections, fresh smoke benchmark
+`d916e8e7-d2b4-43b1-bc75-ed3c28afc641` completed all 14 planned trials with
+`status=completed`, model digest
+`46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e`, evaluation
+version `6.2.1`, catalog digest
+`5cf07b99845e16c3b2acbc8b55b13848319fde1f7c81030bc00ebba93aaeb1ed`, and a
+recorded runtime fingerprint. Docker workers were created and terminated for
+tool calls; no worker remained running after completion.
+
 Fresh standard checkpoint `e77759bf-6598-49be-b82f-d6d9ab22e235` was created
 with the full 525-trial plan and intentionally interrupted. It remains preserved
 as an interrupted checkpoint and is not silently resumed when unresolved running
