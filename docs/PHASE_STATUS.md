@@ -123,6 +123,13 @@ protected-branch review pending. Phase 6.2 adds objective task oracles, durable
 attempt lifecycle and cancellation safeguards, evidence references, and
 configuration-aware comparisons. No Phase 7 or Phase 8 work has started.
 
+## Phase 7 — Frontend and monitoring dashboard
+
+Implementation is in progress on `feat/phase-07-security-dashboard`. The
+dashboard is API-backed and read-only; live execution remains disabled until
+the existing backend readiness gates pass. Phase 8 remains unimplemented and
+requires explicit authorization.
+
 ## Later phases
 
 Phases 6–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.

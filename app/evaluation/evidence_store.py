@@ -325,6 +325,12 @@ class EvaluationEvidenceStore:
             raise KeyError("benchmark_not_found")
         return BenchmarkManifest.model_validate_json(row[0])
 
+    def list_manifests(self) -> tuple[BenchmarkManifest, ...]:
+        rows = self._db.execute(
+            "SELECT manifest FROM benchmarks ORDER BY created_at DESC LIMIT 100"
+        ).fetchall()
+        return tuple(BenchmarkManifest.model_validate_json(row[0]) for row in rows)
+
     def assert_compatible(self, benchmark_id: UUID, expected: dict[str, str]) -> None:
         """Reject stale or schema-incomplete checkpoints before any replay."""
         row = self._db.execute(
