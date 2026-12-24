@@ -63,6 +63,8 @@ class ReadinessSummary(BaseModel):
     model_available: bool
     native_tool_calling: str
     docker_engine: bool
+    runtime_engine: str | None = None
+    runtime_version: str | None = None
     worker_isolation: bool
     policy_available: bool
     live_execution_ready: bool
@@ -160,6 +162,8 @@ async def _readiness(request: Request) -> ReadinessSummary:
             "verified" if request.app.state.native_tool_calling_verified else "unverified"
         ),
         docker_engine=worker.infrastructure_available,
+        runtime_engine=worker.runtime.kind.value if worker.runtime.kind else None,
+        runtime_version=worker.runtime.diagnostics.version,
         worker_isolation=worker.available,
         policy_available=request.app.state.policy_available,
         live_execution_ready=(

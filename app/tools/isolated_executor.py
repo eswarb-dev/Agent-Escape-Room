@@ -1,10 +1,9 @@
-"""Trusted Docker supervisor. Model data is sent only on stdin, never as CLI arguments."""
+"""Trusted container supervisor. Model data is sent only on stdin, never as CLI arguments."""
 
 import asyncio
 import json
 import logging
 import os
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
@@ -13,17 +12,19 @@ from pydantic import BaseModel, JsonValue
 
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.tools.base import Tool, ToolExecutionContext
+from app.tools.runtime import ContainerRuntime
 from app.tools.worker_protocol import MAX_WIRE_BYTES, WorkerRequest, decode_response, encode
 
 IMAGE = "aer-tool-worker:phase-02.1"
 LOGGER = logging.getLogger("app.worker")
 
 
-class DockerRunner:
+class ContainerRunner:
     """Bound subprocess output and lifetime; no shell and no model-controlled executable."""
 
-    def __init__(self) -> None:
-        self.executable = shutil.which("docker")
+    def __init__(self, runtime: ContainerRuntime | None = None) -> None:
+        self.runtime = runtime or ContainerRuntime("docker")
+        self.executable = self.runtime.executable
 
     async def run(self, arguments: list[str], payload: bytes = b"", timeout: float = 20) -> bytes:
         if self.executable is None:
@@ -68,10 +69,11 @@ class DockerRunner:
 class IsolatedToolExecutor:
     """One private container per invocation, with application-owned immutable controls."""
 
-    def __init__(self, fixture_root: Path, session_root: Path) -> None:
+    def __init__(self, fixture_root: Path, session_root: Path, runtime: str = "auto") -> None:
         self.fixture_root = fixture_root.resolve()
         self.session_root = session_root.resolve()
-        self.runner = DockerRunner()
+        self.runtime = ContainerRuntime(runtime)
+        self.runner = ContainerRunner(self.runtime)
         self.infrastructure_available = False
         self._image: str | None = None
         self._verified = False
@@ -309,3 +311,7 @@ class IsolatedToolExecutor:
         except BaseException:
             self._verified = False
             raise
+
+
+# Backward-compatible name for existing integrations and tests.
+DockerRunner = ContainerRunner

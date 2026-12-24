@@ -135,3 +135,10 @@ remains unimplemented and requires explicit authorization.
 
 Phase 8 remains planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md)
 and requires explicit authorization.
+# Phase 8 — Final integration and release engineering
+
+- Implementation: release-candidate runtime abstraction and operator scripts complete.
+- Deterministic validation: 223 passed, 10 container-dependent tests skipped because
+  the local Podman machine is unreachable (`known_hosts` parse error).
+- Operational acceptance: incomplete; Ollama is not reachable and no benchmark results
+  are claimed. Protected PR and owner approval remain required before v1.0.0.

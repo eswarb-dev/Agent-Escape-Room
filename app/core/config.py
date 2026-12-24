@@ -3,7 +3,7 @@
 from functools import lru_cache
 from ipaddress import ip_address
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlparse
 
 from pydantic import Field, field_validator
@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     api_port: Annotated[int, Field(ge=1, le=65535)] = 8000
     debug: bool = False
     dashboard_read_only: bool = False
+    container_runtime: Literal["auto", "podman", "docker"] = "auto"
     ollama_base_url: str = "http://127.0.0.1:11434"
     model_id: Annotated[str, Field(min_length=1, max_length=128)] = "llama3.1:8b"
     model_request_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0

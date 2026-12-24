@@ -103,3 +103,8 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   fixtures.
 - Preserved historical benchmark manifests while marking results incompatible
   when the oracle/evidence schema changes. Added the Phase 6.2 validation report.
+# Phase 8 — Release candidate
+
+- Added explicit Podman/Docker runtime selection and bounded engine diagnostics.
+- Added reproducible Windows setup, diagnostics, worker-build and startup scripts.
+- Added Phase 8 validation, final project and release-readiness reports.
