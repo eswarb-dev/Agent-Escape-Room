@@ -85,7 +85,11 @@ def test_dashboard_imports_from_installed_package_outside_repo(tmp_path) -> None
 
 
 def test_all_dashboard_page_paths_render_without_uncaught_errors() -> None:
-    from streamlit.testing.v1 import AppTest
+    streamlit_testing = pytest.importorskip(
+        "streamlit.testing.v1",
+        reason="dashboard extra is optional; install -e '.[dashboard]' for AppTest",
+    )
+    AppTest = streamlit_testing.AppTest
 
     app = AppTest.from_file(Path(__file__).parents[1] / "dashboard" / "app.py").run()
     assert not app.exception
