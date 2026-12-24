@@ -20,6 +20,9 @@ def test_runtime_fingerprint_changes_when_selected_engine_changes(monkeypatch, t
         "app.evaluation.lifecycle.ContainerRuntime.diagnostics",
         RuntimeDiagnostics(RuntimeKind.PODMAN, RuntimeKind.PODMAN, "podman", "6.2.1", True),
     )
+    monkeypatch.setattr(
+        "app.evaluation.lifecycle.worker_image_identity", lambda _settings: "sha256:" + "a" * 64
+    )
     first = runtime_metadata(settings)[-1]
     monkeypatch.setattr(
         "app.evaluation.lifecycle.ContainerRuntime.diagnostics",
