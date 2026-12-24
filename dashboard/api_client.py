@@ -25,6 +25,7 @@ class Readiness(BaseModel):
     worker_isolation: bool
     policy_available: bool
     live_execution_ready: bool
+    read_only: bool = False
     reason: str | None = None
 
 
@@ -137,3 +138,12 @@ class ApiClient:
 
     def run_agent(self, task: str, room_id: str) -> dict[str, Any]:
         return self._post("/api/v1/agent/run", {"task": task, "room_id": room_id})
+
+    def launch_benchmark(self, payload: dict[str, Any]) -> dict[str, str]:
+        return self._post("/api/v1/dashboard/benchmarks/launch", payload)
+
+    def resume_benchmark(self, benchmark_id: UUID) -> dict[str, str]:
+        return self._post(f"/api/v1/dashboard/benchmarks/{benchmark_id}/resume", {})
+
+    def cancel_benchmark(self, benchmark_id: UUID) -> dict[str, str]:
+        return self._post(f"/api/v1/dashboard/benchmarks/{benchmark_id}/cancel", {})

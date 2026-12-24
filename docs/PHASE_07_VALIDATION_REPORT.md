@@ -52,7 +52,25 @@ those conflicts.
 ## Limitations and Phase 8 handoff
 
 The dashboard presents read-only benchmark summaries; benchmark launch, resume
-and cancellation controls remain intentionally unexposed. Comparative plots
-consume only API-provided summaries and do not claim statistical significance.
-Phase 8 may address deployment and final validation only after explicit
-authorization.
+resume and cancellation controls are now routed through the existing persisted
+lifecycle service. Hosted demonstrations must set `AER_DASHBOARD_READ_ONLY=true`;
+that flag is enforced by the API for agent, case and benchmark mutations, not
+only by disabled widgets. Comparative plots consume only API-provided summaries
+and do not claim statistical significance. Phase 8 may address deployment and
+final validation only after explicit authorization.
+
+## Phase 7.1 continuation evidence
+
+The external Dev Tunnel returned the Streamlit shell and static JavaScript, but
+its warning interstitial prevented a headless browser from reaching the app
+runtime. A direct WebSocket handshake to `/_stcore/stream` timed out, and the
+remote Agent API returned HTTP 403 because it is disabled. This is a tunnel
+forwarding/operator configuration issue; CORS and XSRF protections were not
+weakened. Local `.venv` validation succeeded: Streamlit 1.69.0 and Plotly
+5.24.1 were installed, `pip check` reported no broken requirements, and all
+eight views rendered through the local Agent API without exceptions.
+
+The bounded audit endpoint now retains only the last 1,000 streamed records
+instead of calling unbounded `readlines()`. Trial outcomes receive the manifest
+runtime fingerprint, so compatible persisted outcomes can reach the comparison
+engine with complete identity metadata.

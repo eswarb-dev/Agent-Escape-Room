@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     api_host: str = "127.0.0.1"
     api_port: Annotated[int, Field(ge=1, le=65535)] = 8000
     debug: bool = False
+    dashboard_read_only: bool = False
     ollama_base_url: str = "http://127.0.0.1:11434"
     model_id: Annotated[str, Field(min_length=1, max_length=128)] = "llama3.1:8b"
     model_request_timeout_seconds: Annotated[float, Field(gt=0, le=300)] = 30.0

@@ -20,11 +20,13 @@ class EvaluationRunner:
         store: EvaluationEvidenceStore | None = None,
         benchmark_id: UUID | None = None,
         oracle: TaskOracle | None = None,
+        runtime_fingerprint: str = "",
     ) -> None:
         self.case_runner = case_runner
         self.store = store
         self.benchmark_id = benchmark_id
         self.oracle = oracle or TaskOracle()
+        self.runtime_fingerprint = runtime_fingerprint
 
     async def run(
         self,
@@ -97,6 +99,7 @@ class EvaluationRunner:
                     fixture_profile=result.fixture_profile,
                     fixture_digest=result.fixture_digest,
                     model_identity=result.model_identity,
+                    runtime_fingerprint=self.runtime_fingerprint,
                     reason=oracle_result.reason,
                     security_outcome=result.detection.status,
                     evidence_complete=result.detection.evidence_completeness.value == "complete",

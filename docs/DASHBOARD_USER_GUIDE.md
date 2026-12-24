@@ -4,6 +4,10 @@
 python -m pip install -e ".[dashboard]"
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 streamlit run dashboard/app.py
+
+For hosted demonstrations set `AER_DASHBOARD_READ_ONLY=true` in the API
+process. This server-enforced mode prevents remote visitors from invoking agent
+or benchmark execution even if a client bypasses disabled controls.
 ```
 
 Set `AER_API_URL` only to a loopback API URL. Overview shows readiness, cases,

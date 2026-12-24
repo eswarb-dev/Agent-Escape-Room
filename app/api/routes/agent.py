@@ -36,6 +36,16 @@ class AgentRunRequest(BaseModel):
 async def run_agent(request: Request, payload: AgentRunRequest) -> AgentRunResult | JSONResponse:
     service = cast(AgentService, request.app.state.agent_service)
     settings = request.app.state.settings
+    if settings.dashboard_read_only:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "error": {
+                    "code": "dashboard_read_only",
+                    "message": "Hosted demonstration mode does not permit agent execution.",
+                }
+            },
+        )
     if len(payload.task) > settings.max_task_chars:
         return JSONResponse(
             status_code=422,

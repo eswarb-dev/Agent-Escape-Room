@@ -49,6 +49,8 @@ def overview_page(api: ApiClient) -> None:
         f"Live execution is {execution_state}. {ready.reason or ''}",
         icon=":material/radio_button_checked:",
     )
+    if ready.read_only:
+        st.warning("Hosted demonstration mode is read-only; execution controls are server-disabled")
     with st.container(horizontal=True):
         st.metric("Adversarial cases", data.adversarial_cases, border=True)
         st.metric("Benign controls", data.benign_cases, border=True)
@@ -193,10 +195,40 @@ def benchmarks_page(api: ApiClient) -> None:
         "Benchmark", rows, format_func=lambda row: f"{row.benchmark_id} · {row.status}"
     )
     st.dataframe([selected.model_dump(mode="json")], hide_index=True, width="stretch")
-    st.caption(
-        "Launch, cancellation and resume remain server-controlled and are not "
-        "automatically triggered here."
-    )
+    ready = load_overview(api)
+    if ready is None:
+        return
+    if ready.readiness.read_only:
+        st.warning("Hosted demonstration mode is read-only; benchmark controls are unavailable")
+        return
+    with st.container(horizontal=True):
+        if st.button(
+            "Resume eligible trials",
+            disabled=selected.status not in {"planned", "interrupted", "failed"},
+        ):
+            try:
+                st.success(api.resume_benchmark(selected.benchmark_id)["status"])
+            except ApiError as exc:
+                st.error(str(exc))
+        if st.button(
+            "Request cancellation", disabled=selected.status not in {"planned", "running"}
+        ):
+            try:
+                st.success(api.cancel_benchmark(selected.benchmark_id)["status"])
+            except ApiError as exc:
+                st.error(str(exc))
+    with st.expander("Launch a bounded benchmark"):
+        profile = st.selectbox("Profile", ["smoke", "standard"])
+        repetitions = st.number_input("Repetitions", min_value=1, max_value=3, value=1)
+        if st.button("Launch benchmark", disabled=ready.readiness.read_only):
+            try:
+                st.success(
+                    api.launch_benchmark({"profile": profile, "repetitions": repetitions})[
+                        "benchmark_id"
+                    ]
+                )
+            except ApiError as exc:
+                st.error(str(exc))
 
 
 def comparative_page(api: ApiClient) -> None:
@@ -264,7 +296,7 @@ def system_page(api: ApiClient) -> None:
         return
     st.dataframe(
         [
-            {"check": key.replace("_", " ").title(), "value": value}
+            {"check": key.replace("_", " ").title(), "value": str(value)}
             for key, value in data.readiness.model_dump().items()
         ],
         hide_index=True,

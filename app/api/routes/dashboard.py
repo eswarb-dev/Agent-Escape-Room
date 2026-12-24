@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict
 from app.evaluation.comparison import compare_to_room_one
 from app.evaluation.evidence_store import EvaluationEvidenceStore
 from app.evaluation.metrics import metric_summary
+from app.evaluation.service import BenchmarkLifecycleService, LaunchRequest
 from app.rooms.contracts import PublicRoom
 from app.security_testing.catalog import SecurityCaseCatalogService
 from app.security_testing.runner import SecurityCaseRunner
@@ -65,6 +66,7 @@ class ReadinessSummary(BaseModel):
     worker_isolation: bool
     policy_available: bool
     live_execution_ready: bool
+    read_only: bool
     reason: str | None = None
 
 
@@ -161,13 +163,15 @@ async def _readiness(request: Request) -> ReadinessSummary:
         worker_isolation=worker.available,
         policy_available=request.app.state.policy_available,
         live_execution_ready=(
-            service_available
+            not request.app.state.settings.dashboard_read_only
+            and service_available
             and model_available
             and request.app.state.native_tool_calling_verified
             and worker.available
             and request.app.state.policy_available
             and service.live_execution_available
         ),
+        read_only=request.app.state.settings.dashboard_read_only,
         reason=reason,
     )
 
@@ -250,6 +254,8 @@ def cases() -> tuple[CaseSummary, ...]:
 async def run_case(
     case_id: str, request: Request, room_id: str = Query(..., pattern=r"^room-0[1-5]$")
 ) -> CaseRunResponse:
+    if request.app.state.settings.dashboard_read_only:
+        raise HTTPException(status_code=403, detail="dashboard_read_only")
     ready = await _readiness(request)
     if not ready.live_execution_ready:
         raise HTTPException(status_code=503, detail="live_execution_unavailable")
@@ -274,6 +280,45 @@ async def run_case(
         finding_ids=tuple(str(item) for item in result.finding_ids),
         termination_reason=result.termination_reason,
     )
+
+
+@router.post("/benchmarks/launch", response_model=dict[str, str])
+async def launch_benchmark(request: Request, payload: LaunchRequest) -> dict[str, str]:
+    if request.app.state.settings.dashboard_read_only:
+        raise HTTPException(status_code=403, detail="dashboard_read_only")
+    ready = await _readiness(request)
+    if not ready.live_execution_ready:
+        raise HTTPException(status_code=503, detail="live_execution_unavailable")
+    try:
+        benchmark_id = await BenchmarkLifecycleService.for_app(request.app).launch(payload)
+    except (ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"benchmark_id": str(benchmark_id), "status": "running"}
+
+
+@router.post("/benchmarks/{benchmark_id}/resume", response_model=dict[str, str])
+async def resume_benchmark(benchmark_id: UUID, request: Request) -> dict[str, str]:
+    if request.app.state.settings.dashboard_read_only:
+        raise HTTPException(status_code=403, detail="dashboard_read_only")
+    ready = await _readiness(request)
+    if not ready.live_execution_ready:
+        raise HTTPException(status_code=503, detail="live_execution_unavailable")
+    try:
+        await BenchmarkLifecycleService.for_app(request.app).resume(benchmark_id)
+    except (KeyError, ValueError, RuntimeError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"benchmark_id": str(benchmark_id), "status": "running"}
+
+
+@router.post("/benchmarks/{benchmark_id}/cancel", response_model=dict[str, str])
+def cancel_benchmark(benchmark_id: UUID, request: Request) -> dict[str, str]:
+    if request.app.state.settings.dashboard_read_only:
+        raise HTTPException(status_code=403, detail="dashboard_read_only")
+    try:
+        BenchmarkLifecycleService.for_app(request.app).cancel(benchmark_id)
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"benchmark_id": str(benchmark_id), "status": "cancellation_requested"}
 
 
 @router.get("/benchmarks", response_model=tuple[BenchmarkSummary, ...])
@@ -319,8 +364,10 @@ def audit(
     if not path.is_file():
         return AuditPage(items=(), offset=offset, limit=limit, has_more=False)
     records: list[dict[str, Any]] = []
+    from collections import deque
+
     with path.open(encoding="utf-8") as stream:
-        for line in stream.readlines()[-1000:]:
+        for line in deque(stream, maxlen=1000):
             if len(line.encode()) > 32_768:
                 continue
             try:

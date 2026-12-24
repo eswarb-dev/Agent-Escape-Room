@@ -144,7 +144,12 @@ async def _execute(
                 catalog=catalog,
                 result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
             )
-            await EvaluationRunner(case_runner, store=store, benchmark_id=benchmark_id).run(
+            await EvaluationRunner(
+                case_runner,
+                store=store,
+                benchmark_id=benchmark_id,
+                runtime_fingerprint=getattr(store, "runtime_fingerprint", ""),
+            ).run(
                 trials,
                 deadline_seconds=plan.trial_deadline_seconds,
                 suite_deadline_seconds=plan.max_duration_seconds,
@@ -214,6 +219,7 @@ def main() -> int:
                 if unresolved - never_started:
                     raise ValueError("resume_refuses_unresolved_attempts")
                 store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
+                store.runtime_fingerprint = manifest.runtime_fingerprint
                 asyncio.run(_execute(benchmark_id, remaining, manifest.plan, store))
                 if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
                     store.finalize_from_outcomes(benchmark_id)
@@ -255,6 +261,7 @@ def main() -> int:
         store.record_plan(benchmark_id, trials)
         store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
         try:
+            store.runtime_fingerprint = runtime_fingerprint
             asyncio.run(_execute(benchmark_id, trials, plan, store))
             if store.get_manifest(benchmark_id).status == BenchmarkStatus.RUNNING:
                 store.finalize_from_outcomes(benchmark_id)

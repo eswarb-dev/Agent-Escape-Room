@@ -70,6 +70,37 @@ def test_artifact_allowlist_does_not_accept_paths() -> None:
     assert "manifest.json" in ALLOWED_ARTIFACTS
 
 
+def test_readiness_contract_exposes_server_read_only_mode(monkeypatch) -> None:
+    payload = {
+        "readiness": {
+            "backend": True,
+            "ollama": False,
+            "model": "llama3.1:8b",
+            "model_available": False,
+            "native_tool_calling": "unverified",
+            "docker_engine": False,
+            "worker_isolation": False,
+            "policy_available": True,
+            "live_execution_ready": False,
+            "read_only": True,
+        },
+        "rooms": [],
+        "adversarial_cases": 0,
+        "benign_cases": 0,
+        "benchmarks": [],
+    }
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return payload
+
+    monkeypatch.setattr("dashboard.api_client.httpx.get", lambda *_args, **_kwargs: Response())
+    assert ApiClient().overview().readiness.read_only is True
+
+
 def test_dashboard_imports_from_installed_package_outside_repo(tmp_path) -> None:
     environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
     result = subprocess.run(

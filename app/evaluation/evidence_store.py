@@ -14,6 +14,7 @@ class EvaluationEvidenceStore:
     def __init__(self, path: Path, *, max_bytes: int = 64 * 1024 * 1024):
         self.path = path
         self.max_bytes = max_bytes
+        self.runtime_fingerprint = ""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(self.path, timeout=10)
         self._db.execute("PRAGMA foreign_keys=ON")
