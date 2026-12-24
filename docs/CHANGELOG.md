@@ -115,3 +115,12 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
 - Added runtime-aware compatibility fingerprints and corrected bounded readiness diagnostics.
 - Validated Ollama-backed live execution and Podman worker integration.
 - Recorded the interrupted standard benchmark checkpoint without fabricating completion.
+
+# Phase 8.1 recovery continuation
+
+- Audited and backed up the interrupted standard benchmark before recovery.
+- Preserved the unresolved attempt without fabricating an outcome or retrying it.
+- Hardened compatibility fingerprints to require immutable worker identity and
+  validated fixture/policy digests.
+- Recorded the operator-approved indeterminate recovery and preserved the
+  incompatible historical benchmark; a fresh matrix remains incomplete.

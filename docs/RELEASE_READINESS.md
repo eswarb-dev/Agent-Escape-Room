@@ -8,6 +8,10 @@
   pass, while the standard benchmark and owner approval remain outstanding.
 - Benchmark: **INTERRUPTED**; 72/525 completed, with one unresolved attempt
   protected from blind replay.
+- Recovery audit: **INCONCLUSIVE**; the unresolved attempt has no trustworthy
+  runtime evidence and remains operator-gated.
+- Fresh standard matrix: **INCOMPLETE**; 8/525 completed before safe
+  cancellation, with one interrupted trial and 516 never-started trials.
 - Release: **BLOCKED** pending operational gates and owner approval.
 - Protected merge: **PENDING**.
 
@@ -19,4 +23,7 @@
 2. Run the Docker compatibility workflow where Docker is available.
 3. Review and approve the protected Phase 8 pull request before tagging
    `v1.0.0`.
+
+The recovery backup and compatibility corrections are recorded in the Phase 8
+validation report. No release tag may be created from the interrupted matrix.
 

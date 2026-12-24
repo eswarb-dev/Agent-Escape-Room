@@ -1,6 +1,7 @@
 """Bounded transactional SQLite checkpoint and evidence store."""
 
 import sqlite3
+from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
@@ -67,6 +68,13 @@ class EvaluationEvidenceStore:
                     REFERENCES planned_trials(trial_id), attempt_id TEXT NOT NULL,
                 finding TEXT NOT NULL,
                 UNIQUE(benchmark_id, trial_id, attempt_id, finding_id)
+            );
+            CREATE TABLE IF NOT EXISTS recovery_actions (
+                action_id TEXT PRIMARY KEY, benchmark_id TEXT NOT NULL
+                    REFERENCES benchmarks(benchmark_id), trial_id TEXT NOT NULL
+                    REFERENCES planned_trials(trial_id), attempt_id TEXT NOT NULL,
+                operator TEXT NOT NULL, decision TEXT NOT NULL, reason TEXT NOT NULL,
+                created_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS planned_trials_benchmark_idx
                 ON planned_trials(benchmark_id);
@@ -414,3 +422,74 @@ class EvaluationEvidenceStore:
             (str(benchmark_id),),
         ).fetchall()
         return frozenset(UUID(row[0]) for row in rows)
+
+    def operator_resolve_unresolved(
+        self, benchmark_id: UUID, trial_id: UUID, *, operator: str, reason: str
+    ) -> TrialOutcome:
+        """Record an evidence-free indeterminate outcome with explicit approval.
+
+        This is intentionally operator-only: it never claims success, creates
+        evidence, or retries a side effect. The audit row and outcome are one
+        transaction, and unresolved attempts cannot be resolved twice.
+        """
+        from uuid import uuid4
+
+        operator = operator.strip()
+        reason = reason.strip()
+        if not operator or len(operator) > 120 or not reason or len(reason) > 300:
+            raise ValueError("operator_recovery_requires_reason_and_operator")
+        row = self._db.execute(
+            "SELECT spec FROM planned_trials WHERE benchmark_id=? AND trial_id=?",
+            (str(benchmark_id), str(trial_id)),
+        ).fetchone()
+        if row is None:
+            raise KeyError("trial_not_found")
+        active = self._db.execute(
+            "SELECT attempt_id FROM execution_attempts WHERE trial_id=? "
+            "AND state IN ('running','started','interrupted')",
+            (str(trial_id),),
+        ).fetchone()
+        if active is None:
+            raise ValueError("trial_has_no_unresolved_attempt")
+        if self._db.execute(
+            "SELECT 1 FROM trial_outcomes WHERE trial_id=?", (str(trial_id),)
+        ).fetchone():
+            raise ValueError("trial_already_resolved")
+        trial = TrialSpec.model_validate_json(row[0])
+        outcome = TrialOutcome(
+            trial=trial,
+            attempt_id=UUID(active[0]),
+            status="indeterminate",
+            task_outcome="not_evaluated",
+            fixture_profile="operator-recovery",
+            reason=reason,
+            evidence_complete=False,
+        )
+        action_id = str(uuid4())
+        with self._db:
+            self._db.execute(
+                "INSERT INTO recovery_actions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    action_id,
+                    str(benchmark_id),
+                    str(trial_id),
+                    active[0],
+                    operator,
+                    "indeterminate",
+                    reason,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
+            self._db.execute(
+                "INSERT INTO trial_outcomes VALUES (?, ?)",
+                (str(trial_id), outcome.model_dump_json()),
+            )
+            self._db.execute(
+                "UPDATE planned_trials SET state='indeterminate' WHERE trial_id=?",
+                (str(trial_id),),
+            )
+            self._db.execute(
+                "UPDATE execution_attempts SET state='indeterminate' WHERE attempt_id=?",
+                (active[0],),
+            )
+        return outcome

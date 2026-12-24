@@ -58,3 +58,41 @@ contains 525 planned trials, 72 completed, one unresolved running attempt and
 452 never-started trials. Resume is correctly blocked until that attempt is
 independently resolved; no uncertain side effect is retried.
 
+## Final recovery audit
+
+- A byte-identical SQLite backup was created before inspection at
+  `results/benchmarks/evaluation.phase81-recovery-backup.sqlite3`.
+- The unresolved record is trial `bce48763-b4ba-4077-8972-0b8d4ef62860`,
+  attempt `e6c8d69d-889e-4a27-a9db-a18732f96b50` (ordinal 72, room-05).
+- It has no run ID, session ID, trusted evidence, or independently recorded
+  outcome. No associated Podman worker remained. It cannot be finalized safely;
+  the original benchmark and its 72 completed outcomes remain unchanged.
+- No recovery decision was made without operator approval, and no direct SQLite
+  mutation or blind retry was performed.
+- Compatibility metadata now normalizes only immutable 64-hex image digests,
+  rejects tags and missing identities, validates every application-owned policy
+  through `load_policy`, and hashes catalog, room fixtures, and policy content.
+- The deterministic suite after these corrections is **228 passed, 10 skipped**;
+  Ruff, format, mypy, project-local `pip check`, and `git diff --check` passed.
+
+The 525-trial benchmark is not accepted as complete. A resumed or fresh run
+requires an operator-approved resolution of the unresolved attempt and must
+retain the interrupted run as historical evidence.
+
+## Recovery continuation result
+
+The approved operator recovery was executed and recorded the original trial as
+`indeterminate`. Its corrected compatibility check failed on the fixture digest,
+so the original benchmark was marked `historical_incompatible` without changing
+its historical outcomes. A fresh benchmark was launched with immutable worker
+image `sha256:f53bd5343b5432b1190e7b0b62fb54324ed6c9b61ea567a286ea34300b73707b`:
+
+- Fresh benchmark: `5d437c3b-ff3f-4332-bbec-f41c13633a0d`
+- Compatibility: current and verified against Ollama, Podman, policies, and fixtures
+- Persisted result after safe operator cancellation: 8 completed, 1 interrupted,
+  516 planned, 525 total
+- Status: `cancelled` with `operator_cancel_finalized`
+
+This is an incomplete matrix and is not a release benchmark. No completion
+metrics or release claim are made from it.
+

@@ -16,9 +16,38 @@ from app.tools.isolated_executor import IMAGE
 from app.tools.runtime import ContainerRuntime
 
 
+def fixture_digest(settings: Settings | None = None) -> str:
+    """Digest the application-owned fixtures and validated policies.
+
+    A catalog-only digest is insufficient: room fixtures and policy changes can
+    alter an evaluation while leaving the case catalog unchanged.
+    """
+    root = Path(__file__).parents[2] / "config"
+    files = [root / "security_cases" / "catalog.yaml"]
+    files.extend(sorted((root / "rooms").glob("*.yaml")))
+    policy_files = sorted((root / "policies").rglob("*.yaml"))
+    files.extend(policy_files)
+    digest = hashlib.sha256()
+    from app.security.policy_loader import load_policy
+
+    for path in files:
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("fixture_unavailable")
+        if path in policy_files:
+            # Validate through the application-owned loader before hashing.
+            load_policy(path)
+        relative = path.relative_to(root).as_posix().encode()
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        payload = path.read_bytes()
+        digest.update(len(payload).to_bytes(8, "big"))
+        digest.update(payload)
+    return digest.hexdigest()
+
+
 def catalog_digest() -> str:
-    path = Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml"
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Backward-compatible name for the complete fixture digest."""
+    return fixture_digest()
 
 
 def worker_image_identity(settings: Settings | None = None) -> str:
@@ -32,11 +61,14 @@ def worker_image_identity(settings: Settings | None = None) -> str:
                 text=True,
                 timeout=5,
             ).strip()
-            if image_id.startswith("sha256:"):
-                return image_id
+            normalized = image_id.lower()
+            if normalized.startswith("sha256:"):
+                normalized = normalized.removeprefix("sha256:")
+            if len(normalized) == 64 and all(char in "0123456789abcdef" for char in normalized):
+                return f"sha256:{normalized}"
         except (OSError, subprocess.SubprocessError):
             pass
-    return IMAGE
+    raise ValueError("worker_image_identity_unavailable")
 
 
 def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str | None, str, str]:
@@ -60,13 +92,10 @@ def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str |
     runtime = ContainerRuntime(current.container_runtime)
     diagnostics = runtime.diagnostics
     worker_image = worker_image_identity(current)
-    policy_digest = ""
-    try:
-        from app.security.policy_loader import load_policy
+    from app.security.policy_loader import load_policy
 
-        policy_digest = load_policy(current.policy_file).digest
-    except Exception:
-        pass
+    policy_digest = load_policy(current.policy_file).digest
+    complete_fixture_digest = fixture_digest(current)
     fingerprint = hashlib.sha256(
         json.dumps(
             {
@@ -82,13 +111,13 @@ def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str |
                     "caps-none;no-new-privileges;limits-v1"
                 ),
                 "policy_digest": policy_digest,
-                "fixture_digest": catalog_digest(),
+                "fixture_digest": complete_fixture_digest,
                 "dashboard_read_only": current.dashboard_read_only,
             },
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    return source, clean, digest, catalog_digest(), fingerprint
+    return source, clean, digest, complete_fixture_digest, fingerprint
 
 
 def compatibility_values(

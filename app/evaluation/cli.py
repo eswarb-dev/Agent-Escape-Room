@@ -52,6 +52,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--cancel")
     parser.add_argument("--resume")
     parser.add_argument("--report")
+    parser.add_argument("--recover")
+    parser.add_argument("--trial")
+    parser.add_argument("--operator")
+    parser.add_argument("--reason")
     parser.add_argument(
         "--profile", choices=[item.value for item in BenchmarkProfile], default="smoke"
     )
@@ -206,8 +210,8 @@ def main() -> int:
         return 0
     store = _store()
     try:
-        if args.status or args.cancel or args.report or args.resume:
-            identifier = args.status or args.cancel or args.report or args.resume
+        if args.status or args.cancel or args.report or args.resume or args.recover:
+            identifier = args.status or args.cancel or args.report or args.resume or args.recover
             benchmark_id = UUID(identifier)
             if args.status:
                 print(
@@ -248,6 +252,29 @@ def main() -> int:
                     planned_trials=len(store.get_planned(benchmark_id)),
                 )
                 print(json.dumps({"benchmark_id": str(benchmark_id), "path": str(path)}))
+            elif args.recover:
+                if not args.operator or not args.reason:
+                    raise ValueError("operator_recovery_requires_reason_and_operator")
+                if not args.trial:
+                    raise ValueError("operator_recovery_requires_trial")
+                trial_id = UUID(args.trial)
+                with ExecutionLock(benchmark_id, store.path.parent):
+                    outcome = store.operator_resolve_unresolved(
+                        benchmark_id,
+                        trial_id,
+                        operator=args.operator,
+                        reason=args.reason,
+                    )
+                print(
+                    json.dumps(
+                        {
+                            "benchmark_id": str(benchmark_id),
+                            "trial_id": str(trial_id),
+                            "status": outcome.status,
+                            "decision": "indeterminate",
+                        }
+                    )
+                )
             else:
                 return _resume_benchmark(store, benchmark_id)
             return 0
