@@ -29,7 +29,14 @@ Baseline before implementation: 215 tests passed. Dashboard unit/API contract
 tests cover unavailable API behavior, typed response validation, missing chart
 data and artifact allowlisting. Operational validation must use the actual local
 FastAPI and Streamlit processes; no unavailable infrastructure is represented as
-ready. Full results will be recorded here before the Phase 7 commit.
+ready.
+
+Operational validation on 2026-12-24: FastAPI `/health` returned HTTP 200;
+`/api/v1/dashboard/overview` returned five rooms, 25 adversarial cases and 10
+benign controls; readiness reported the installed `llama3.1:8b`, Docker worker
+and policy gates as ready. Streamlit served HTTP 200 on loopback port 8501 and
+Streamlit AppTest rendered the application with zero exceptions. The complete
+project suite passed **220 tests**.
 
 ## Limitations and Phase 8 handoff
 
