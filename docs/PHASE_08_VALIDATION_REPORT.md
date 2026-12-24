@@ -2,9 +2,10 @@
 
 ## Status
 
-This report records the Phase 8.1 operational-closure continuation. Podman and
-Ollama have been restored and live worker validation is passing. Protected PR
-approval and completion of the standard benchmark remain release gates.
+This report records the completed Phase 8.1 operational closure. Podman and
+Ollama validation, the accepted 525-trial benchmark, sanitized reporting and
+release metadata are complete. Protected owner approval and merge remain the
+only publication gates.
 
 ## Baseline
 
@@ -39,16 +40,16 @@ approval and completion of the standard benchmark remain release gates.
 - Added Windows PowerShell setup, diagnostics, worker-build, API-start and
   dashboard-start scripts. Scripts use the project `.venv` and do not install
   models or modify global packages.
-- Updated package metadata to the conditional release-candidate version
-  `1.0.0rc1` and documented Podman/Docker startup.
+- Updated package metadata to the prepared stable version `1.0.0` and
+  documented Podman/Docker startup.
 
 ## Operational gates
 
 Podman machine, worker-image execution, Ollama model availability, live smoke
-benchmark, 525-trial benchmark, browser screenshots, and hosted tunnel access
-must be recorded only after they are actually executed. No result is claimed
-here without that verification. The final release remains blocked pending those
-gates and owner approval.
+benchmark and the accepted 525-trial benchmark are verified below. Hosted
+tunnel/browser rendering remains a deployment limitation; it is not conflated
+with local dashboard acceptance. Publication remains blocked only by owner
+approval and protected merge.
 
 Smoke benchmark `c70eaf60-ae4a-4546-808d-e03c3ee311fe` completed with 14/14
 trials and generated the standard sanitized report artifacts. Standard
