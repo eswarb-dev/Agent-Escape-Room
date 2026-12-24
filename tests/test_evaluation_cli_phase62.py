@@ -1,3 +1,4 @@
+import asyncio
 import sys
 
 import pytest
@@ -12,6 +13,7 @@ from app.evaluation.contracts import (
     TrialSpec,
 )
 from app.evaluation.evidence_store import EvaluationEvidenceStore
+from app.evaluation.runner import EvaluationRunner
 
 
 def _fixture_store(tmp_path, count=2):
@@ -115,16 +117,8 @@ def test_cli_deadline_outcomes_leave_benchmark_incomplete(tmp_path, monkeypatch)
     store, manifest, trials = _fixture_store(tmp_path, count=2)
 
     async def fake_execute(_benchmark_id, remaining, _plan, _store):
-        for trial in remaining:
-            attempt = store.start_trial(trial)
-            store.record_trial(
-                TrialOutcome(
-                    trial=trial,
-                    attempt_id=attempt,
-                    status="cancelled",
-                    reason="suite_deadline_exceeded",
-                )
-            )
+        # The runner leaves never-started trials planned at a suite deadline.
+        assert len(remaining) == 2
 
     monkeypatch.setattr(cli, "_store", lambda: store)
     monkeypatch.setattr(
@@ -146,6 +140,34 @@ def test_cli_deadline_outcomes_leave_benchmark_incomplete(tmp_path, monkeypatch)
     reopened = EvaluationEvidenceStore(store.path)
     assert reopened.get_manifest(manifest.benchmark_id).status.value == "interrupted"
     assert (
-        reopened.get_manifest(manifest.benchmark_id).termination_reason == "suite_deadline_exceeded"
+        reopened.get_manifest(manifest.benchmark_id).termination_reason == "incomplete_trial_matrix"
     )
+    assert reopened.counts(manifest.benchmark_id)["planned"] == 2
     reopened.close()
+
+
+def test_cli_exposes_validated_suite_duration(monkeypatch):
+    args = cli._parser().parse_args(
+        ["--profile", "standard", "--repetitions", "3", "--suite-duration-seconds", "7200"]
+    )
+    plan, _ = cli._plan(args)
+    assert plan.max_duration_seconds == 7200
+    with pytest.raises(ValueError):
+        cli._plan(cli._parser().parse_args(["--suite-duration-seconds", "0"]))
+
+
+def test_runner_deadline_preserves_never_started_trials(tmp_path):
+    store, manifest, trials = _fixture_store(tmp_path, count=2)
+
+    class NeverCalled:
+        async def run(self, *_args):
+            raise AssertionError("deadline must checkpoint before starting a trial")
+
+    outcomes = asyncio.run(
+        EvaluationRunner(NeverCalled(), store=store, benchmark_id=manifest.benchmark_id).run(
+            trials, suite_deadline_seconds=0
+        )
+    )
+    assert outcomes == ()
+    assert store.counts(manifest.benchmark_id)["planned"] == 2
+    store.close()

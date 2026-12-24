@@ -27,3 +27,7 @@
 The recovery backup and compatibility corrections are recorded in the Phase 8
 validation report. No release tag may be created from the interrupted matrix.
 
+The corrected CLI supports a bounded 24-hour suite window and resumable
+checkpoints; the full benchmark must still be executed and independently
+reviewed before release acceptance.
+

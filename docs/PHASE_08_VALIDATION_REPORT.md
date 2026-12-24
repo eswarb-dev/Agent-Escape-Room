@@ -96,3 +96,23 @@ image `sha256:f53bd5343b5432b1190e7b0b62fb54324ed6c9b61ea567a286ea34300b73707b`:
 This is an incomplete matrix and is not a release benchmark. No completion
 metrics or release claim are made from it.
 
+## Resumable benchmark execution correction
+
+The CLI now exposes `--suite-duration-seconds` (validated to 1--86400 seconds)
+and emits JSON progress records containing benchmark ID, completed/remaining
+counts, elapsed seconds, and estimated remaining seconds. A suite deadline
+finishes the active bounded trial, then leaves the next and all later trials in
+`planned` state for compatible resume. It no longer fabricates cancelled
+outcomes for never-started trials.
+
+Launch the fresh standard benchmark from a dedicated PowerShell terminal with:
+
+```powershell
+Set-Location E:\Projects\Agent-Escape-Room
+& .\.venv\Scripts\python.exe -m app.evaluation.cli --execute --profile standard --repetitions 3 --suite-duration-seconds 86400
+```
+
+The benchmark remains protected by compatibility checks, the execution lock,
+and unresolved-attempt guards. Do not interrupt the terminal unless operator
+cancellation is intended.
+

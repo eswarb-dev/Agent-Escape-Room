@@ -124,3 +124,5 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   validated fixture/policy digests.
 - Recorded the operator-approved indeterminate recovery and preserved the
   incompatible historical benchmark; a fresh matrix remains incomplete.
+- Corrected suite-deadline checkpointing so never-started trials remain planned,
+  added validated duration configuration, and added per-trial progress output.
