@@ -69,10 +69,10 @@ class ContainerRunner:
 class IsolatedToolExecutor:
     """One private container per invocation, with application-owned immutable controls."""
 
-    def __init__(self, fixture_root: Path, session_root: Path, runtime: str = "auto") -> None:
+    def __init__(self, fixture_root: Path, session_root: Path, runtime: str | None = None) -> None:
         self.fixture_root = fixture_root.resolve()
         self.session_root = session_root.resolve()
-        self.runtime = ContainerRuntime(runtime)
+        self.runtime = ContainerRuntime(runtime or os.environ.get("AER_CONTAINER_RUNTIME", "auto"))
         self.runner = ContainerRunner(self.runtime)
         self.infrastructure_available = False
         self._image: str | None = None
