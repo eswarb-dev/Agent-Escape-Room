@@ -49,3 +49,7 @@ operational validation, runtime compatibility, reproducible installation and
 release-gate evidence. It does not authorize publication of `v1.0.0`; owner
 approval and complete benchmark evidence remain mandatory.
 
+The accepted standard benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650` now
+provides the complete 525-trial evidence gate. Release publication remains a
+protected owner-approval operation.
+

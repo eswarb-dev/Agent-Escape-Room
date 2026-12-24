@@ -116,3 +116,27 @@ The benchmark remains protected by compatibility checks, the execution lock,
 and unresolved-attempt guards. Do not interrupt the terminal unless operator
 cancellation is intended.
 
+## Accepted standard benchmark
+
+Benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650` is the accepted persisted
+standard matrix. Verification found 525 unique trial IDs, status `completed`,
+source commit `82f3440ef85eb261de8c744261822285b651b727`, immutable worker image
+`sha256:f53bd5343b5432b1190e7b0b62fb54324ed6c9b61ea567a286ea34300b73707b`, and
+matching SHA-256 entries in `artifact_manifest.json` for every derived artifact.
+
+Execution completion is distinct from security outcomes: all 525 executions
+completed, while 19 security outcomes were indeterminate and 106 task outcomes
+were indeterminate. Security approval-pending outcomes total 23; task approval
+pending outcomes total 0. Benign task success is 44/44 among conclusive benign
+outcomes and 44/150 across all benign controls. Security adversarial reporting
+uses a 350-trial conclusive denominator with 25 exclusions. Mean latency is
+6354.08 ms, median 6139 ms, and p95 11656 ms.
+
+Room and category artifacts now include complete trial, adversarial/benign,
+conclusive, indeterminate, approval, task-exclusion and benign-success
+denominators. Matched room comparisons are retained with their conclusive
+denominators. The dashboard displays sanitized persisted summaries; it does not
+expose prompts, secrets, or raw tool payloads. Hosted browser rendering remains
+an operational deployment limitation and is not represented as local acceptance
+evidence.
+

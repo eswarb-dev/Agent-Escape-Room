@@ -126,3 +126,6 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   incompatible historical benchmark; a fresh matrix remains incomplete.
 - Corrected suite-deadline checkpointing so never-started trials remain planned,
   added validated duration configuration, and added per-trial progress output.
+- Accepted benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650` with 525/525 unique
+  completed trials; regenerated sanitized reports with full denominators,
+  security/task distinctions, latency and artifact checksums.

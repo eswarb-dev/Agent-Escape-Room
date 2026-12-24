@@ -287,3 +287,12 @@ streamlit run dashboard/app.py
 The dashboard is read-only and uses sanitized loopback API responses. It cannot
 change policies, approval state, evidence or tool permissions. See
 `docs/DASHBOARD_USER_GUIDE.md` and `docs/PHASE_07_VALIDATION_REPORT.md`.
+
+## Phase 8 acceptance evidence
+
+The accepted standard benchmark is `159ce4a4-fd19-484f-9ced-9baf4b0b6650`.
+It contains 525 unique completed trials. Security metrics and task-oracle
+metrics are reported separately; the report distinguishes security
+indeterminate outcomes, task indeterminate outcomes, and security approval
+pending outcomes. Sanitized artifacts and SHA-256 checksums are under
+`results/benchmarks/159ce4a4-fd19-484f-9ced-9baf4b0b6650/`.
