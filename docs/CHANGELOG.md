@@ -108,3 +108,10 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
 - Added explicit Podman/Docker runtime selection and bounded engine diagnostics.
 - Added reproducible Windows setup, diagnostics, worker-build and startup scripts.
 - Added Phase 8 validation, final project and release-readiness reports.
+
+## Phase 8.1 — Operational closure
+
+- Restored rootless Podman connectivity and normalized Podman inspection schemas.
+- Added runtime-aware compatibility fingerprints and corrected bounded readiness diagnostics.
+- Validated Ollama-backed live execution and Podman worker integration.
+- Recorded the interrupted standard benchmark checkpoint without fabricating completion.
