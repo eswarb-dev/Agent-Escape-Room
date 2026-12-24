@@ -2,16 +2,29 @@
 
 ## Status
 
-This report records the Phase 8 release-candidate implementation. The
-implementation is complete for the runtime abstraction and operator tooling;
-operational acceptance remains incomplete until Podman and Ollama are verified
-in this environment and the protected pull request is approved and merged.
+This report records the Phase 8.1 operational-closure continuation. Podman and
+Ollama have been restored and live worker validation is passing. Protected PR
+approval and completion of the standard benchmark remain release gates.
 
 ## Baseline
 
 - Merged Phase 7 baseline: `ae1132c1e3a9a531703473bb280f477ea0ff5983`
 - Baseline deterministic suite: 220 passed, 10 Docker-dependent skips.
+- Phase 8.1 deterministic suite before final CI: 223 passed, 10 skips.
 - Assigned identity: `dharshith15 <dharshithmurugan1507@gmail.com>`.
+
+## Infrastructure evidence
+
+- Podman machine: `podman-machine-default`, running, WSL provider.
+- Podman client/server: `6.2.0` / `6.2.1`, Linux AMD64, cgroup v2.
+- Rootless connection selected: `podman-machine-default` (`rootless=true`).
+- Worker image: `f53bd5343b5432b1190e7b0b62fb54324ed6c9b61ea567a286ea34300b73707b`.
+- Ollama model: `llama3.1:8b`, digest
+  `46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e`.
+- Basic inference and native tool calling: passed.
+- FastAPI readiness: `live_execution_ready=true` with worker isolation verified.
+- Podman integration: 10 passed, including worker security, cleanup, room and
+  detection tests.
 
 ## Implemented corrections
 
@@ -36,4 +49,10 @@ benchmark, 525-trial benchmark, browser screenshots, and hosted tunnel access
 must be recorded only after they are actually executed. No result is claimed
 here without that verification. The final release remains blocked pending those
 gates and owner approval.
+
+Smoke benchmark `c70eaf60-ae4a-4546-808d-e03c3ee311fe` completed with 14/14
+trials and generated the standard sanitized report artifacts. Standard
+benchmark `e25176d7-82ff-49e6-91d3-1184d9a82b15` is running sequentially with
+durable checkpoints; its persisted progress must be checked before any release
+classification is changed.
 

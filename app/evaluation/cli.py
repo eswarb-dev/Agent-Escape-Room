@@ -21,6 +21,7 @@ from app.evaluation.lifecycle import (
     ExecutionLock,
     compatibility_values,
     runtime_metadata,
+    worker_image_identity,
 )
 from app.evaluation.planner import EvaluationPlanner
 from app.evaluation.reporting import write_report
@@ -127,6 +128,7 @@ def _launch_benchmark(
         status=BenchmarkStatus.PLANNED,
         fixture_digest=catalog_digest,
         runtime_fingerprint=runtime_fingerprint,
+        worker_image=worker_image_identity(),
     )
     with ExecutionLock(benchmark_id, store.path.parent):
         store.record_manifest(manifest)

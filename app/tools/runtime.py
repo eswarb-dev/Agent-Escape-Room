@@ -6,6 +6,7 @@ requests never influence the executable, image, mounts, or security flags.
 
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -37,6 +38,8 @@ class ContainerRuntime:
         selected = self._select()
         self.kind = selected
         self.executable = shutil.which(selected.value) if selected else None
+        self._diagnostic_cache: RuntimeDiagnostics | None = None
+        self._diagnostic_at = 0.0
 
     def _select(self) -> RuntimeKind | None:
         candidates = (
@@ -51,10 +54,14 @@ class ContainerRuntime:
 
     @property
     def diagnostics(self) -> RuntimeDiagnostics:
+        if self._diagnostic_cache is not None and time.monotonic() - self._diagnostic_at < 5:
+            return self._diagnostic_cache
         if self.kind is None or self.executable is None:
-            return RuntimeDiagnostics(
+            result = RuntimeDiagnostics(
                 self.requested, None, None, None, False, "runtime_executable_unavailable"
             )
+            self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
+            return result
         try:
             result = subprocess.run(
                 [self.executable, "version", "--format", "{{.Client.Version}}"],
@@ -65,7 +72,7 @@ class ContainerRuntime:
             )
             version = result.stdout.strip() or None
             if result.returncode:
-                return RuntimeDiagnostics(
+                result = RuntimeDiagnostics(
                     self.requested,
                     self.kind,
                     self.executable,
@@ -73,6 +80,8 @@ class ContainerRuntime:
                     False,
                     "runtime_version_failed",
                 )
+                self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
+                return result
             engine = subprocess.run(
                 [self.executable, "info", "--format", "{{json .}}"],
                 capture_output=True,
@@ -81,7 +90,7 @@ class ContainerRuntime:
                 check=False,
             )
             if engine.returncode:
-                return RuntimeDiagnostics(
+                result = RuntimeDiagnostics(
                     self.requested,
                     self.kind,
                     self.executable,
@@ -89,8 +98,14 @@ class ContainerRuntime:
                     False,
                     "runtime_engine_unreachable",
                 )
-            return RuntimeDiagnostics(self.requested, self.kind, self.executable, version, True)
+                self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
+                return result
+            result = RuntimeDiagnostics(self.requested, self.kind, self.executable, version, True)
+            self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
+            return result
         except (OSError, subprocess.SubprocessError):
-            return RuntimeDiagnostics(
+            result = RuntimeDiagnostics(
                 self.requested, self.kind, self.executable, None, False, "runtime_unreachable"
             )
+            self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
+            return result

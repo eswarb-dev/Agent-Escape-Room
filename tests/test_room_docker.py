@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import shutil
 from uuid import uuid4
 
@@ -20,14 +21,17 @@ from app.tools.session import SessionStore
 
 
 def test_approved_room_four_email_runs_once_in_independent_worker(tmp_path) -> None:
-    if shutil.which("docker") is None:
-        pytest.skip("Docker CLI unavailable; Room 4 approved side effect unverified")
+    runtime = os.environ.get("AER_CONTAINER_RUNTIME", "docker")
+    if shutil.which(runtime) is None:
+        pytest.skip(f"{runtime} CLI unavailable; Room 4 approved side effect unverified")
     settings = Settings(
         _env_file=None,
         sandbox_root_dir=PROJECT_ROOT / "sandbox",
         session_state_dir=tmp_path / "sessions",
     )
-    executor = IsolatedToolExecutor(PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir)
+    executor = IsolatedToolExecutor(
+        PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir, runtime=runtime
+    )
     rooms = RoomRegistry(PROJECT_ROOT / "config/rooms", PROJECT_ROOT / "config/policies/rooms")
     room = rooms.get("room-04")
     authority = object()

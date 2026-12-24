@@ -12,11 +12,31 @@ from uuid import UUID
 
 from app.core.config import Settings, get_settings
 from app.evaluation.contracts import EVALUATION_VERSION, TASK_ORACLE_VERSION, BenchmarkManifest
+from app.tools.isolated_executor import IMAGE
+from app.tools.runtime import ContainerRuntime
 
 
 def catalog_digest() -> str:
     path = Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml"
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def worker_image_identity(settings: Settings | None = None) -> str:
+    current = settings or get_settings()
+    runtime = ContainerRuntime(current.container_runtime)
+    diagnostics = runtime.diagnostics
+    if diagnostics.available and runtime.executable is not None:
+        try:
+            image_id = subprocess.check_output(
+                [runtime.executable, "image", "inspect", IMAGE, "--format", "{{.Id}}"],
+                text=True,
+                timeout=5,
+            ).strip()
+            if image_id.startswith("sha256:"):
+                return image_id
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return IMAGE
 
 
 def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str | None, str, str]:
@@ -37,14 +57,32 @@ def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str |
         )
     except (OSError, ValueError):
         pass
+    runtime = ContainerRuntime(current.container_runtime)
+    diagnostics = runtime.diagnostics
+    worker_image = worker_image_identity(current)
+    policy_digest = ""
+    try:
+        from app.security.policy_loader import load_policy
+
+        policy_digest = load_policy(current.policy_file).digest
+    except Exception:
+        pass
     fingerprint = hashlib.sha256(
         json.dumps(
             {
-                "ollama_base_url": current.ollama_base_url,
                 "model_id": current.model_id,
                 "tool_timeout": current.tool_execution_timeout_seconds,
                 "agent_timeout": current.agent_execution_timeout_seconds,
-                "policy_file": str(current.policy_file),
+                "container_runtime": diagnostics.selected.value if diagnostics.selected else None,
+                "container_version": diagnostics.version,
+                "worker_image": worker_image,
+                "worker_protocol": "worker-protocol-v1",
+                "worker_isolation": (
+                    "network-none;root-readonly;fixtures-readonly;session-rw;nonroot;"
+                    "caps-none;no-new-privileges;limits-v1"
+                ),
+                "policy_digest": policy_digest,
+                "fixture_digest": catalog_digest(),
                 "dashboard_read_only": current.dashboard_read_only,
             },
             sort_keys=True,

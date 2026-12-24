@@ -4,18 +4,17 @@
 
 - Implementation: **COMPLETE** for the Phase 8 source and operator tooling in
   this candidate branch.
-- Operational acceptance: **INCOMPLETE** until Podman/Ollama and end-to-end
-  benchmark gates are run and recorded.
+- Operational acceptance: **IN PROGRESS**; Podman/Ollama and live worker gates
+  pass, while the standard benchmark and owner approval remain outstanding.
 - Benchmark: **INCOMPLETE**; no trials are fabricated.
 - Release: **BLOCKED** pending operational gates and owner approval.
 - Protected merge: **PENDING**.
 
 ## Required owner actions
 
-1. Run `scripts/diagnostics.ps1` on the intended Podman/Ollama host.
-2. Build the worker with `scripts/build-worker.ps1 -Runtime podman` and run
-   the Docker compatibility workflow where Docker is available.
-3. Execute the live smoke test and resumable 525-trial standard benchmark.
-4. Review and approve the protected Phase 8 pull request before tagging
+1. Review the persisted standard benchmark checkpoint and continue it with the
+   documented CLI if it is incomplete.
+2. Run the Docker compatibility workflow where Docker is available.
+3. Review and approve the protected Phase 8 pull request before tagging
    `v1.0.0`.
 
