@@ -118,11 +118,20 @@
 
 ## Phase 6 — Automated evaluation and benchmarking
 
-Source implementation is present on `fix/phase-06.2-evaluation-integrity` with
-protected-branch review pending. Phase 6.2 adds objective task oracles, durable
-attempt lifecycle and cancellation safeguards, evidence references, and
-configuration-aware comparisons. No Phase 7 or Phase 8 work has started.
+Source implementation is present on `fix/phase-06.2-evaluation-integrity`.
+Phase 6.2 adds objective task oracles, durable attempt lifecycle and
+cancellation safeguards, evidence references, and configuration-aware
+comparisons. Phase 6 is complete.
+
+## Phase 7 — Frontend and monitoring dashboard
+
+Phase 7.1 is complete on `feat/phase-07-security-dashboard`. The dashboard is
+API-backed with eight views, bounded sanitized contracts, a readiness-gated
+agent playground, audit pagination and operational screenshots. Live execution
+remains disabled until the existing backend readiness gates pass. Phase 8
+remains unimplemented and requires explicit authorization.
 
 ## Later phases
 
-Phases 6–8 are planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md), remain unimplemented, and require explicit authorization.
+Phase 8 remains planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md)
+and requires explicit authorization.

@@ -74,6 +74,19 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
 - Added an HTTPX Ollama chat adapter with native function-call parsing, explicit deadlines, and capped response bodies.
 - Added a bounded async agent loop, trusted server-created session context, four fixed Pydantic tool schemas, a central dispatcher, synthetic fixture tools, session reset, JSONL audit events, and model/tools/run API endpoints.
 - Live tool runs are disabled because no independent Docker/OS worker is installed or verified. No Ollama model or live inference was available during validation.
+## Phase 7 — Frontend and monitoring dashboard
+
+- Added the initial API-backed Streamlit security research dashboard, typed
+  readiness/room/case/benchmark contracts, allowlisted artifact access and
+  shared graphite workbench design tokens.
+
+### Phase 7.1 runtime integration
+
+- Completed all eight dashboard views, installed-package startup discovery,
+  readiness-gated agent/case execution, bounded artifact and audit APIs,
+  loopback URL validation, metric denominator harmonization and operational
+  Playwright screenshots.
+
 ## Phase 6 — Automated evaluation and benchmarking
 
 - Added typed benchmark plans, seeded eligible trial scheduling, observational

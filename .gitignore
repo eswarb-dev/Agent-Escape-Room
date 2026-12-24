@@ -41,6 +41,8 @@ model_weights/
 *.safetensors
 
 # Editor and operating system files
+.agents/skills/developing-with-streamlit
+.claude/skills/developing-with-streamlit
 .idea/
 .vscode/
 .DS_Store

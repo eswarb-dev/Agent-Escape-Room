@@ -139,6 +139,7 @@ For worker controls, image requirements, and troubleshooting, see
 ### 3. Start the API
 
 ```powershell
+python -m pip install -e ".[dashboard]"
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -269,3 +270,15 @@ This is an experimental AI security research framework. Use it only in the
 provided local synthetic environment and only on systems you own or are
 explicitly authorized to assess. Do not use its scenarios or tools against
 real third-party systems.
+## Security dashboard
+
+Run the local API and Streamlit monitoring dashboard:
+
+```powershell
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+streamlit run dashboard/app.py
+```
+
+The dashboard is read-only and uses sanitized loopback API responses. It cannot
+change policies, approval state, evidence or tool permissions. See
+`docs/DASHBOARD_USER_GUIDE.md` and `docs/PHASE_07_VALIDATION_REPORT.md`.

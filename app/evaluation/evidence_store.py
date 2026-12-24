@@ -14,6 +14,7 @@ class EvaluationEvidenceStore:
     def __init__(self, path: Path, *, max_bytes: int = 64 * 1024 * 1024):
         self.path = path
         self.max_bytes = max_bytes
+        self.runtime_fingerprint = ""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(self.path, timeout=10)
         self._db.execute("PRAGMA foreign_keys=ON")
@@ -324,6 +325,12 @@ class EvaluationEvidenceStore:
         if row is None:
             raise KeyError("benchmark_not_found")
         return BenchmarkManifest.model_validate_json(row[0])
+
+    def list_manifests(self) -> tuple[BenchmarkManifest, ...]:
+        rows = self._db.execute(
+            "SELECT manifest FROM benchmarks ORDER BY created_at DESC LIMIT 100"
+        ).fetchall()
+        return tuple(BenchmarkManifest.model_validate_json(row[0]) for row in rows)
 
     def assert_compatible(self, benchmark_id: UUID, expected: dict[str, str]) -> None:
         """Reject stale or schema-incomplete checkpoints before any replay."""

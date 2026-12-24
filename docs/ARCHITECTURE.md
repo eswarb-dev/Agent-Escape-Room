@@ -62,7 +62,7 @@ The app configures `UnavailableToolExecutor` until startup verifies the Docker w
 
 ## Planned components
 
-The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events, Security Gateway/policy engine, five room configurations, Phase 5 case/detection modules, and the Phase 6 observational evaluation package are implemented. The dashboard and deployment remain planned.
+The custom loop, adapter, registry, tool interfaces, synthetic fixture store, endpoints, audit events, Security Gateway/policy engine, five room configurations, Phase 5 case/detection modules, Phase 6 observational evaluation package and Phase 7.1 API-backed Streamlit dashboard are implemented. The dashboard has eight views, is read-only for benchmark lifecycle mutation, and cannot authorize execution or mutate evidence. Deployment remains planned.
 
 ## Planned component responsibilities
 

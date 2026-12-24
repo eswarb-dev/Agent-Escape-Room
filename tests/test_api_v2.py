@@ -124,6 +124,20 @@ def test_agent_endpoint_rejects_client_supplied_trusted_fields(tmp_path) -> None
     assert "secret-session-value" not in response.text
 
 
+def test_hosted_read_only_mode_is_enforced_by_server(tmp_path) -> None:
+    settings = Settings(
+        _env_file=None,
+        dashboard_read_only=True,
+        session_state_dir=tmp_path / "sessions",
+    )
+    app = create_app(settings)
+
+    response = asyncio.run(_request(app, "POST", "/api/v1/agent/run", {"task": "read policy"}))
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "dashboard_read_only"
+
+
 def test_injected_test_runtime_can_complete_api_run_without_live_services(tmp_path) -> None:
     model = ScriptedModelAdapter(
         [ModelResponse(text="Test adapter response", model_id="fake-model")]
