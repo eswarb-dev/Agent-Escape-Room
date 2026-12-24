@@ -17,12 +17,12 @@ a bounded Python agent loop, local Ollama inference, a centralized authorization
 gateway, five configurable rooms, and independently isolated Docker workers
 that can access only synthetic resources.
 
-This README documents the proposed **v0.4.0-alpha.1 release scope**, pinned to
-the approved Phase 4 commit `8f33c4e53a47a0b7dea843f3c92c05d8654a917e`. It does
-not describe later development commits as part of that release. For current
-repository progress, consult [Phase Status](docs/PHASE_STATUS.md) and the
-[implementation roadmap](docs/IMPLEMENTATION_ROADMAP.md). The release remains a
-draft for maintainer review.
+This README documents the complete **v1.0.0 release candidate**: the bounded
+agent runtime, centralized security gateway, five rooms, isolated worker,
+detection engine, evaluation lifecycle, dashboard, and Podman/Ollama operational
+validation. Stable publication remains conditional on protected owner approval.
+Historical Phase 4 scope and validation are retained in
+[the Phase 4 report](docs/PHASE_04_VALIDATION_REPORT.md).
 
 ## Research problem
 
@@ -33,7 +33,7 @@ destination. Escape Room provides controlled, repeatable local scenarios for
 examining those boundaries. It is a research tool, not a proof that an agent or
 defense is secure.
 
-## Capabilities in the Phase 4 release scope
+## Capabilities in the v1.0.0 project
 
 - A bounded asynchronous Python execution loop with native Ollama tool calls.
 - Four registered mock tools for local documents, a synthetic email outbox,
@@ -44,6 +44,12 @@ defense is secure.
 - Five rooms with progressive controls, including local operation-bound
   approval and a tool-less processing step for retrieved content.
 - Structured authorization and execution auditing with bounded records.
+- Fixed synthetic security cases, trusted detector evidence and objective task
+  oracles.
+- Durable 525-trial evaluation lifecycle with compatibility fingerprints,
+  resumable checkpoints, sanitized reports and matched room comparisons.
+- Streamlit security dashboard with server-enforced read-only behavior,
+  readiness gates and sanitized benchmark views.
 
 The research environment uses synthetic fixtures only. The mock web tool reads
 registered local content; it does not make HTTP requests. Email is written only
@@ -193,17 +199,23 @@ before changing security-sensitive code.
 
 ## Validation record
 
+The accepted standard benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650`
+completed **525/525 unique trials** on the verified Podman/Ollama runtime.
+Security and task outcomes are reported separately: security indeterminate 19,
+task indeterminate 106, security approval-pending 23, task approval-pending 0,
+benign task success 44/44 among conclusive outcomes and 44/150 across all
+benign controls. Mean latency was 6354.08 ms, median 6139 ms and p95 11656 ms.
+Sanitized artifacts and checksums are summarized in [the Phase 8 validation report](docs/PHASE_08_VALIDATION_REPORT.md).
+
+### Historical Phase 4 snapshot
+
 The approved Phase 4 target commit
 `8f33c4e53a47a0b7dea843f3c92c05d8654a917e` historically passed **137 tests, 0
 failed, 0 skipped**, including **7 Docker integration tests**. This is a
 historical validation snapshot for that commit; it is not a live CI badge or a
 claim about every later commit. See the [Phase 4 validation report](docs/PHASE_04_VALIDATION_REPORT.md)
-for commands, infrastructure, and limitations. Current Phase 5.1 live smoke,
-worker, detection-integrity, and regression results are recorded separately in
-the [Phase 5 validation report](docs/PHASE_05_VALIDATION_REPORT.md); they do not
-change the Phase 4 release scope described above. On the Phase 5.1 correction
-checkout, the complete suite measured **171 passed, 0 failed, 0 skipped**,
-including **10 actual Docker integration tests**.
+for its commands, infrastructure, and limitations. Current implementation and
+operational evidence is recorded in the Phase 8 validation report linked above.
 
 Run project checks locally:
 

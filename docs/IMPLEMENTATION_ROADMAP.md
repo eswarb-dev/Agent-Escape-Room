@@ -15,10 +15,9 @@ This file defines the eight phase scopes. A roadmap entry is not authorization t
 
 ## Handoffs
 
-Phases 1–6 and their corrective validations are complete. Phase 7 dashboard
-implementation and Phase 7.1 runtime integration are complete; see
-[the Phase 7.1 validation report](PHASE_07_VALIDATION_REPORT.md). Phase 8
-remains unimplemented and requires explicit authorization.
+Phases 1–7 and their corrective validations are complete. Phase 8.1 operational
+closure, accepted benchmark evidence and release documentation are complete;
+protected owner approval is still required before publication.
 
 - **Phase 1 → 2:** use the typed model/tool/context contracts and validated configuration; add an explicitly bounded custom runtime and synthetic mock tools.
 - **Phase 2 → 3:** review the security gateway, policy schema and Phase 3 validation report.
