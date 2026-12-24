@@ -60,18 +60,9 @@ class EvaluationRunner:
                 suite_deadline_seconds is not None
                 and time.monotonic() - suite_started >= suite_deadline_seconds
             ):
-                outcome = TrialOutcome(
-                    trial=trial,
-                    attempt_id=uuid4(),
-                    case_classification=trial.case_classification,
-                    case_category=trial.case_category,
-                    status="cancelled",
-                    reason="suite_deadline_exceeded",
-                )
-                outcomes.append(outcome)
-                if self.store is not None:
-                    self.store.record_trial(outcome)
-                continue
+                # A suite deadline is a checkpoint, not a trial outcome. Leave
+                # this and all following trials planned for compatible resume.
+                break
             started = time.monotonic()
             attempt_id = self.store.start_trial(trial) if self.store is not None else None
             result = None

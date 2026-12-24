@@ -22,6 +22,8 @@ class Readiness(BaseModel):
     model_available: bool
     native_tool_calling: str
     docker_engine: bool
+    runtime_engine: str | None = None
+    runtime_version: str | None = None
     worker_isolation: bool
     policy_available: bool
     live_execution_ready: bool

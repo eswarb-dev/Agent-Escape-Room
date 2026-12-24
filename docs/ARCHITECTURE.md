@@ -82,3 +82,9 @@ Model connectivity is a distinct, explicitly configured loopback service connect
 ## Configuration and error handling
 
 Settings are injected into the app factory. Local defaults bind only to loopback and point to a loopback Ollama endpoint. The debug setting adjusts server-side log verbosity; framework traceback responses stay disabled. The API error handlers return generic messages rather than exception internals. Health responses exclude paths, model identifiers, environment values, and credentials.
+## Phase 8 runtime selection
+
+The worker supervisor selects one trusted container engine at startup (`podman`,
+`docker`, or `auto`, with Podman preferred). Bounded engine diagnostics are
+included in dashboard readiness. An unavailable explicitly selected engine fails
+closed and never triggers a silent fallback.

@@ -17,7 +17,12 @@ from app.evaluation.contracts import (
     TrialSpec,
 )
 from app.evaluation.evidence_store import EvaluationEvidenceStore
-from app.evaluation.lifecycle import ExecutionLock, compatibility_values, runtime_metadata
+from app.evaluation.lifecycle import (
+    ExecutionLock,
+    compatibility_values,
+    runtime_metadata,
+    worker_image_identity,
+)
 from app.evaluation.planner import EvaluationPlanner
 from app.evaluation.runner import EvaluationRunner
 from app.security_testing.catalog import SecurityCaseCatalogService
@@ -75,6 +80,7 @@ class BenchmarkLifecycleService:
             plan=plan,
             fixture_digest=fixture_digest,
             runtime_fingerprint=fingerprint,
+            worker_image=worker_image_identity(settings),
         )
         lock = ExecutionLock(benchmark_id, settings.results_dir / "benchmarks").acquire()
         self.locks[benchmark_id] = lock

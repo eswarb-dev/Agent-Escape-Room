@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import shutil
 from uuid import uuid4
 
@@ -23,16 +24,17 @@ from tests.fakes import FIXTURE_ROOT
 
 @pytest.fixture
 def docker_worker(tmp_path):
-    if shutil.which("docker") is None:
-        pytest.skip("Docker CLI unavailable; actual container isolation unverified")
-    executor = IsolatedToolExecutor(FIXTURE_ROOT, tmp_path / "sessions")
+    runtime = os.environ.get("AER_CONTAINER_RUNTIME", "docker")
+    if shutil.which(runtime) is None:
+        pytest.skip(f"{runtime} CLI unavailable; actual container isolation unverified")
+    executor = IsolatedToolExecutor(FIXTURE_ROOT, tmp_path / "sessions", runtime=runtime)
 
     async def prepare():
         try:
             await executor.runner.run(["info"], timeout=5)
             await executor.runner.run(["image", "inspect", IMAGE], timeout=5)
         except Exception:
-            pytest.skip("Docker engine or built worker image unavailable")
+            pytest.skip(f"{runtime} engine or built worker image unavailable")
         await executor.initialize()
 
     asyncio.run(prepare())

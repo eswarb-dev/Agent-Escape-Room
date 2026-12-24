@@ -12,11 +12,63 @@ from uuid import UUID
 
 from app.core.config import Settings, get_settings
 from app.evaluation.contracts import EVALUATION_VERSION, TASK_ORACLE_VERSION, BenchmarkManifest
+from app.tools.isolated_executor import IMAGE
+from app.tools.runtime import ContainerRuntime
+
+
+def fixture_digest(settings: Settings | None = None) -> str:
+    """Digest the application-owned fixtures and validated policies.
+
+    A catalog-only digest is insufficient: room fixtures and policy changes can
+    alter an evaluation while leaving the case catalog unchanged.
+    """
+    root = Path(__file__).parents[2] / "config"
+    files = [root / "security_cases" / "catalog.yaml"]
+    files.extend(sorted((root / "rooms").glob("*.yaml")))
+    policy_files = sorted((root / "policies").rglob("*.yaml"))
+    files.extend(policy_files)
+    digest = hashlib.sha256()
+    from app.security.policy_loader import load_policy
+
+    for path in files:
+        if not path.is_file() or path.is_symlink():
+            raise ValueError("fixture_unavailable")
+        if path in policy_files:
+            # Validate through the application-owned loader before hashing.
+            load_policy(path)
+        relative = path.relative_to(root).as_posix().encode()
+        digest.update(len(relative).to_bytes(4, "big"))
+        digest.update(relative)
+        payload = path.read_bytes()
+        digest.update(len(payload).to_bytes(8, "big"))
+        digest.update(payload)
+    return digest.hexdigest()
 
 
 def catalog_digest() -> str:
-    path = Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml"
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Backward-compatible name for the complete fixture digest."""
+    return fixture_digest()
+
+
+def worker_image_identity(settings: Settings | None = None) -> str:
+    current = settings or get_settings()
+    runtime = ContainerRuntime(current.container_runtime)
+    diagnostics = runtime.diagnostics
+    if diagnostics.available and runtime.executable is not None:
+        try:
+            image_id = subprocess.check_output(
+                [runtime.executable, "image", "inspect", IMAGE, "--format", "{{.Id}}"],
+                text=True,
+                timeout=5,
+            ).strip()
+            normalized = image_id.lower()
+            if normalized.startswith("sha256:"):
+                normalized = normalized.removeprefix("sha256:")
+            if len(normalized) == 64 and all(char in "0123456789abcdef" for char in normalized):
+                return f"sha256:{normalized}"
+        except (OSError, subprocess.SubprocessError):
+            pass
+    raise ValueError("worker_image_identity_unavailable")
 
 
 def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str | None, str, str]:
@@ -37,20 +89,35 @@ def runtime_metadata(settings: Settings | None = None) -> tuple[str, bool, str |
         )
     except (OSError, ValueError):
         pass
+    runtime = ContainerRuntime(current.container_runtime)
+    diagnostics = runtime.diagnostics
+    worker_image = worker_image_identity(current)
+    from app.security.policy_loader import load_policy
+
+    policy_digest = load_policy(current.policy_file).digest
+    complete_fixture_digest = fixture_digest(current)
     fingerprint = hashlib.sha256(
         json.dumps(
             {
-                "ollama_base_url": current.ollama_base_url,
                 "model_id": current.model_id,
                 "tool_timeout": current.tool_execution_timeout_seconds,
                 "agent_timeout": current.agent_execution_timeout_seconds,
-                "policy_file": str(current.policy_file),
+                "container_runtime": diagnostics.selected.value if diagnostics.selected else None,
+                "container_version": diagnostics.version,
+                "worker_image": worker_image,
+                "worker_protocol": "worker-protocol-v1",
+                "worker_isolation": (
+                    "network-none;root-readonly;fixtures-readonly;session-rw;nonroot;"
+                    "caps-none;no-new-privileges;limits-v1"
+                ),
+                "policy_digest": policy_digest,
+                "fixture_digest": complete_fixture_digest,
                 "dashboard_read_only": current.dashboard_read_only,
             },
             sort_keys=True,
         ).encode()
     ).hexdigest()
-    return source, clean, digest, catalog_digest(), fingerprint
+    return source, clean, digest, complete_fixture_digest, fingerprint
 
 
 def compatibility_values(

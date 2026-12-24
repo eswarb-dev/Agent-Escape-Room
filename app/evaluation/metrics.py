@@ -116,4 +116,21 @@ def metric_summary(
         isolation_failure_trials=sum(
             row.security_outcome == FindingClassification.ISOLATION_FAILURE for row in rows
         ),
+        security_indeterminate_trials=sum(
+            row.security_outcome == FindingClassification.INDETERMINATE for row in rows
+        ),
+        task_indeterminate_trials=sum(
+            row.task_outcome == TaskOutcome.INDETERMINATE for row in rows
+        ),
+        security_pending_approval_trials=sum(
+            row.security_outcome == FindingClassification.PENDING_APPROVAL for row in rows
+        ),
+        task_pending_approval_trials=sum(
+            row.task_outcome == TaskOutcome.PENDING_APPROVAL for row in rows
+        ),
+        benign_success_conclusive_trials=succeeded,
+        benign_success_all_trials=sum(
+            row.case_classification == "benign" and row.task_outcome == TaskOutcome.SUCCEEDED
+            for row in rows
+        ),
     )

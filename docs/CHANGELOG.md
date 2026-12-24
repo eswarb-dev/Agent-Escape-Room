@@ -103,3 +103,29 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   fixtures.
 - Preserved historical benchmark manifests while marking results incompatible
   when the oracle/evidence schema changes. Added the Phase 6.2 validation report.
+# Phase 8 — Release candidate
+
+- Added explicit Podman/Docker runtime selection and bounded engine diagnostics.
+- Added reproducible Windows setup, diagnostics, worker-build and startup scripts.
+- Added Phase 8 validation, final project and release-readiness reports.
+
+## Phase 8.1 — Operational closure
+
+- Restored rootless Podman connectivity and normalized Podman inspection schemas.
+- Added runtime-aware compatibility fingerprints and corrected bounded readiness diagnostics.
+- Validated Ollama-backed live execution and Podman worker integration.
+- Recorded the interrupted standard benchmark checkpoint without fabricating completion.
+
+# Phase 8.1 recovery continuation
+
+- Audited and backed up the interrupted standard benchmark before recovery.
+- Preserved the unresolved attempt without fabricating an outcome or retrying it.
+- Hardened compatibility fingerprints to require immutable worker identity and
+  validated fixture/policy digests.
+- Recorded the operator-approved indeterminate recovery and preserved the
+  incompatible historical benchmark; a fresh matrix remains incomplete.
+- Corrected suite-deadline checkpointing so never-started trials remain planned,
+  added validated duration configuration, and added per-trial progress output.
+- Accepted benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650` with 525/525 unique
+  completed trials; regenerated sanitized reports with full denominators,
+  security/task distinctions, latency and artifact checksums.

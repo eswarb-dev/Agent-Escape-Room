@@ -42,3 +42,14 @@ relationships.
 Phase 7.1 completes the monitored dashboard on
 `feat/phase-07-security-dashboard`, including all eight views, bounded API
 contracts, package startup integration and operational screenshots.
+## Phase 8.1 operational closure note
+
+Phase 8.1 is a corrective continuation of Phase 8. It covers Podman/Ollama
+operational validation, runtime compatibility, reproducible installation and
+release-gate evidence. It does not authorize publication of `v1.0.0`; owner
+approval and complete benchmark evidence remain mandatory.
+
+The accepted standard benchmark `159ce4a4-fd19-484f-9ced-9baf4b0b6650` now
+provides the complete 525-trial evidence gate. Release publication remains a
+protected owner-approval operation.
+

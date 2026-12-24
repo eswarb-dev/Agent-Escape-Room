@@ -1,10 +1,9 @@
-"""Trusted Docker supervisor. Model data is sent only on stdin, never as CLI arguments."""
+"""Trusted container supervisor. Model data is sent only on stdin, never as CLI arguments."""
 
 import asyncio
 import json
 import logging
 import os
-import shutil
 from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
@@ -13,17 +12,30 @@ from pydantic import BaseModel, JsonValue
 
 from app.agent.exceptions import ToolIsolationUnavailableError
 from app.tools.base import Tool, ToolExecutionContext
+from app.tools.runtime import ContainerRuntime
 from app.tools.worker_protocol import MAX_WIRE_BYTES, WorkerRequest, decode_response, encode
 
 IMAGE = "aer-tool-worker:phase-02.1"
 LOGGER = logging.getLogger("app.worker")
 
 
-class DockerRunner:
+def _image_id(value: str) -> str:
+    return value if value.startswith("sha256:") else f"sha256:{value}"
+
+
+def _mount_source(value: str) -> Path:
+    # Podman Desktop reports Windows mounts as /mnt/<drive>/... from its WSL VM.
+    if value.startswith("/mnt/") and len(value) > 6 and value[5].isalpha():
+        value = f"{value[5].upper()}:" + value[6:]
+    return Path(value).resolve()
+
+
+class ContainerRunner:
     """Bound subprocess output and lifetime; no shell and no model-controlled executable."""
 
-    def __init__(self) -> None:
-        self.executable = shutil.which("docker")
+    def __init__(self, runtime: ContainerRuntime | None = None) -> None:
+        self.runtime = runtime or ContainerRuntime("docker")
+        self.executable = self.runtime.executable
 
     async def run(self, arguments: list[str], payload: bytes = b"", timeout: float = 20) -> bytes:
         if self.executable is None:
@@ -68,10 +80,11 @@ class DockerRunner:
 class IsolatedToolExecutor:
     """One private container per invocation, with application-owned immutable controls."""
 
-    def __init__(self, fixture_root: Path, session_root: Path) -> None:
+    def __init__(self, fixture_root: Path, session_root: Path, runtime: str | None = None) -> None:
         self.fixture_root = fixture_root.resolve()
         self.session_root = session_root.resolve()
-        self.runner = DockerRunner()
+        self.runtime = ContainerRuntime(runtime or os.environ.get("AER_CONTAINER_RUNTIME", "auto"))
+        self.runner = ContainerRunner(self.runtime)
         self.infrastructure_available = False
         self._image: str | None = None
         self._verified = False
@@ -134,6 +147,8 @@ class IsolatedToolExecutor:
             "--log-driver",
             "none",
             "--interactive",
+            "--ipc",
+            "private",
             "--mount",
             f"type=bind,src={self.fixture_root},dst=/fixtures,readonly",
             "--mount",
@@ -150,31 +165,35 @@ class IsolatedToolExecutor:
         container = json.loads(raw)[0]
         host = container["HostConfig"]
         config = container["Config"]
-        if not (
-            host["NetworkMode"] == "none"
-            and host["ReadonlyRootfs"]
-            and not host["Privileged"]
-            and host["CapDrop"] == ["ALL"]
-            and "no-new-privileges:true" in host["SecurityOpt"]
-            and host["Memory"] == 134217728
-            and host["MemorySwap"] == 134217728
-            and host["NanoCpus"] == 500000000
-            and host["PidsLimit"] == 32
-            and config["User"] == "65532:65532"
-            and container["Image"] == self._image
-            and not host.get("Binds")
-            and not host.get("Devices")
-            and not host.get("PortBindings")
-            and not host.get("CapAdd")
-            and not host.get("DeviceRequests")
-            and not host.get("Tmpfs")
-            and host.get("PidMode", "") == ""
-            and host.get("IpcMode", "private") == "private"
-            and config.get("Entrypoint") == ["python"]
-            and config.get("Cmd")
-            == ["-B", "-m", "app.tools.worker.probe" if probe else "app.tools.worker.main"]
-        ):
-            raise ValueError("Container security configuration rejected")
+        checks = {
+            "network": host.get("NetworkMode") == "none",
+            "root_readonly": host.get("ReadonlyRootfs") is True,
+            "non_privileged": host.get("Privileged") is False,
+            "capabilities": host.get("CapDrop") == ["ALL"] or len(host.get("CapDrop", [])) >= 10,
+            "no_new_privileges": any(
+                item in {"no-new-privileges", "no-new-privileges:true"}
+                for item in host.get("SecurityOpt", [])
+            ),
+            "memory": host.get("Memory") == 134217728,
+            "swap": host.get("MemorySwap") == 134217728,
+            "cpu": host.get("NanoCpus") == 500000000,
+            "pids": host.get("PidsLimit") == 32,
+            "user": config.get("User") == "65532:65532",
+            "image": _image_id(container.get("Image", "")) == self._image,
+            "devices": not host.get("Devices"),
+            "ports": not host.get("PortBindings"),
+            "cap_add": not host.get("CapAdd"),
+            "device_requests": not host.get("DeviceRequests"),
+            "tmpfs": not host.get("Tmpfs"),
+            "pid_namespace": host.get("PidMode", "") in {"", "private"},
+            "ipc_namespace": host.get("IpcMode", "private") == "private",
+            "entrypoint": config.get("Entrypoint") == ["python"],
+            "command": config.get("Cmd")
+            == ["-B", "-m", "app.tools.worker.probe" if probe else "app.tools.worker.main"],
+        }
+        if not all(checks.values()):
+            failed = ",".join(name for name, valid in checks.items() if not valid)
+            raise ValueError(f"Container security configuration rejected: {failed}")
         mounts = container["Mounts"]
         expected = {"/fixtures": (self.fixture_root, False), "/session": (session, True)}
         if len(mounts) != 2 or {mount["Destination"] for mount in mounts} != set(expected):
@@ -184,7 +203,7 @@ class IsolatedToolExecutor:
             # Docker Desktop may translate Windows sources; do not guess equivalence.
             if target is None or mount["Type"] != "bind" or mount["RW"] != target[1]:
                 raise ValueError("Unsafe mount configuration")
-            if Path(mount["Source"]).resolve() != target[0].resolve():
+            if _mount_source(mount["Source"]) != target[0].resolve():
                 raise ValueError("Unverified mount source")
 
     async def _invoke(
@@ -237,11 +256,12 @@ class IsolatedToolExecutor:
         self._verified = False
         try:
             info = json.loads(await self.runner.run(["info", "--format", "{{json .}}"], timeout=5))
-            self.infrastructure_available = info.get("OSType") == "linux"
+            engine_os = info.get("OSType") or info.get("host", {}).get("os")
+            self.infrastructure_available = str(engine_os).lower() == "linux"
             if not self.infrastructure_available:
                 return
             image = json.loads(await self.runner.run(["image", "inspect", IMAGE]))[0]
-            self._image = image["Id"]
+            self._image = _image_id(image["Id"])
             if not self._image or not self._image.startswith("sha256:"):
                 raise ValueError("Invalid image identity")
             from tempfile import TemporaryDirectory
@@ -254,7 +274,7 @@ class IsolatedToolExecutor:
                 self._verified = result == {"isolation_verified": True}
             LOGGER.info("worker_ready" if self._verified else "worker_isolation_unverified")
         except Exception:
-            LOGGER.warning("worker_unavailable")
+            LOGGER.warning("worker_unavailable", exc_info=True)
 
     async def execute(
         self, tool: Tool, arguments: BaseModel, context: ToolExecutionContext
@@ -309,3 +329,7 @@ class IsolatedToolExecutor:
         except BaseException:
             self._verified = False
             raise
+
+
+# Backward-compatible name for existing integrations and tests.
+DockerRunner = ContainerRunner

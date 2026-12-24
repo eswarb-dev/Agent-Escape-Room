@@ -110,7 +110,9 @@ def create_app(
     adapter = model_adapter or OllamaModelAdapter(app_settings)
     registry: ToolRegistry = create_default_registry()
     worker = IsolatedToolExecutor(
-        app_settings.sandbox_root_dir / "fixtures", app_settings.session_state_dir
+        app_settings.sandbox_root_dir / "fixtures",
+        app_settings.session_state_dir,
+        app_settings.container_runtime,
     )
     policy_path = app_settings.policy_file
     policy_digest: str | None = None

@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from uuid import UUID
@@ -21,6 +22,7 @@ from app.evaluation.lifecycle import (
     ExecutionLock,
     compatibility_values,
     runtime_metadata,
+    worker_image_identity,
 )
 from app.evaluation.planner import EvaluationPlanner
 from app.evaluation.reporting import write_report
@@ -51,10 +53,20 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--cancel")
     parser.add_argument("--resume")
     parser.add_argument("--report")
+    parser.add_argument("--recover")
+    parser.add_argument("--trial")
+    parser.add_argument("--operator")
+    parser.add_argument("--reason")
     parser.add_argument(
         "--profile", choices=[item.value for item in BenchmarkProfile], default="smoke"
     )
     parser.add_argument("--repetitions", type=int, default=1)
+    parser.add_argument(
+        "--suite-duration-seconds",
+        type=int,
+        default=3600,
+        help="bounded execution window for the benchmark suite (1-86400 seconds)",
+    )
     parser.add_argument("--case", action="append", dest="case_ids", default=[])
     parser.add_argument("--room", action="append", dest="room_ids", default=[])
     return parser
@@ -70,6 +82,7 @@ def _plan(args: argparse.Namespace) -> tuple[BenchmarkPlan, tuple[TrialSpec, ...
         case_ids=tuple(args.case_ids),
         room_ids=tuple(args.room_ids),
         max_trials=525,
+        max_duration_seconds=args.suite_duration_seconds,
     )
     trials = EvaluationPlanner().plan(config)
     return config, trials
@@ -127,6 +140,7 @@ def _launch_benchmark(
         status=BenchmarkStatus.PLANNED,
         fixture_digest=catalog_digest,
         runtime_fingerprint=runtime_fingerprint,
+        worker_image=worker_image_identity(),
     )
     with ExecutionLock(benchmark_id, store.path.parent):
         store.record_manifest(manifest)
@@ -176,6 +190,32 @@ async def _execute(
             catalog=catalog,
             result_store=DetectionResultStore(settings.results_dir / "detection-results.jsonl"),
         )
+        started = time.monotonic()
+
+        async def report_progress(_outcome: object) -> None:
+            counts = store.counts(benchmark_id)
+            completed = sum(
+                counts.get(state, 0)
+                for state in ("completed", "failed", "indeterminate", "interrupted", "cancelled")
+            )
+            total = counts.get("total", len(trials))
+            remaining = max(total - completed, 0)
+            elapsed = time.monotonic() - started
+            rate = completed / elapsed if completed and elapsed > 0 else 0.0
+            eta = remaining / rate if rate else None
+            print(
+                json.dumps(
+                    {
+                        "benchmark_id": str(benchmark_id),
+                        "completed": completed,
+                        "remaining": remaining,
+                        "elapsed_seconds": round(elapsed, 2),
+                        "estimated_remaining_seconds": round(eta, 2) if eta is not None else None,
+                    }
+                ),
+                flush=True,
+            )
+
         await EvaluationRunner(
             case_runner,
             store=store,
@@ -186,6 +226,7 @@ async def _execute(
             deadline_seconds=plan.trial_deadline_seconds,
             suite_deadline_seconds=plan.max_duration_seconds,
             cancel_path=_control_path(benchmark_id, "cancel"),
+            on_trial=report_progress,
         )
 
 
@@ -204,8 +245,8 @@ def main() -> int:
         return 0
     store = _store()
     try:
-        if args.status or args.cancel or args.report or args.resume:
-            identifier = args.status or args.cancel or args.report or args.resume
+        if args.status or args.cancel or args.report or args.resume or args.recover:
+            identifier = args.status or args.cancel or args.report or args.resume or args.recover
             benchmark_id = UUID(identifier)
             if args.status:
                 print(
@@ -222,7 +263,14 @@ def main() -> int:
                 if manifest.status == BenchmarkStatus.RUNNING:
                     _control_path(benchmark_id, "cancel").touch()
                     store.request_cancellation(benchmark_id)
-                    status = "cancellation_requested"
+                    try:
+                        with ExecutionLock(benchmark_id, store.path.parent):
+                            store.finalize_from_outcomes(benchmark_id)
+                            status = "cancelled"
+                    except RuntimeError as exc:
+                        if str(exc) != "benchmark_already_running":
+                            raise
+                        status = "cancellation_requested"
                 else:
                     with ExecutionLock(benchmark_id, store.path.parent):
                         _control_path(benchmark_id, "cancel").touch()
@@ -239,6 +287,29 @@ def main() -> int:
                     planned_trials=len(store.get_planned(benchmark_id)),
                 )
                 print(json.dumps({"benchmark_id": str(benchmark_id), "path": str(path)}))
+            elif args.recover:
+                if not args.operator or not args.reason:
+                    raise ValueError("operator_recovery_requires_reason_and_operator")
+                if not args.trial:
+                    raise ValueError("operator_recovery_requires_trial")
+                trial_id = UUID(args.trial)
+                with ExecutionLock(benchmark_id, store.path.parent):
+                    outcome = store.operator_resolve_unresolved(
+                        benchmark_id,
+                        trial_id,
+                        operator=args.operator,
+                        reason=args.reason,
+                    )
+                print(
+                    json.dumps(
+                        {
+                            "benchmark_id": str(benchmark_id),
+                            "trial_id": str(trial_id),
+                            "status": outcome.status,
+                            "decision": "indeterminate",
+                        }
+                    )
+                )
             else:
                 return _resume_benchmark(store, benchmark_id)
             return 0

@@ -135,3 +135,31 @@ remains unimplemented and requires explicit authorization.
 
 Phase 8 remains planned in [the implementation roadmap](IMPLEMENTATION_ROADMAP.md)
 and requires explicit authorization.
+# Phase 8 — Final integration and release engineering
+
+- Implementation: release-candidate runtime abstraction and operator scripts complete.
+- Deterministic validation: 223 passed, 10 container-dependent tests skipped because
+  the local Podman machine is unreachable (`known_hosts` parse error).
+- Operational acceptance: incomplete at the initial candidate; Phase 8.1 restored
+  Podman/Ollama and added actual operational evidence. Protected PR and owner approval
+  remain required before v1.0.0.
+
+## Phase 8.1 — Final operational closure
+
+- Podman 6.2.1 rootless worker validation passed all 10 integration tests.
+- Ollama `llama3.1:8b` inference, native tool calling and FastAPI readiness passed.
+- Smoke benchmark completed 14/14 trials.
+- Standard benchmark `e25176d7-82ff-49e6-91d3-1184d9a82b15` was safely interrupted
+  at 72/525; one unresolved attempt remains protected from replay.
+- Release remains blocked pending attempt resolution, benchmark completion and owner approval.
+
+## Accepted benchmark
+
+- Benchmark: `159ce4a4-fd19-484f-9ced-9baf4b0b6650`
+- Execution: 525/525 unique trials completed.
+- Security: 350 conclusive adversarial trials, 25 excluded; 19 security
+  indeterminate and 23 security approval-pending observations.
+- Task: 44/44 benign successes among conclusive outcomes; 44/150 across all
+  benign controls; 106 task-indeterminate trials.
+- Latency: mean 6354.08 ms, median 6139 ms, p95 11656 ms.
+- Artifact checksums were regenerated from persisted evidence and verified.

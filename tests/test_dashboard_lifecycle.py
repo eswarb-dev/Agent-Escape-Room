@@ -51,6 +51,9 @@ def test_first_dashboard_launch_uses_fresh_database(tmp_path, monkeypatch) -> No
         "app.evaluation.service.runtime_metadata",
         lambda _settings: ("abcdef1234567", True, "digest", "fixture", "runtime"),
     )
+    monkeypatch.setattr(
+        "app.evaluation.service.worker_image_identity", lambda _settings: "sha256:" + "a" * 64
+    )
 
     async def no_execution(*_args):
         return None
@@ -79,6 +82,9 @@ def test_concurrent_resume_rejected_by_shared_execution_lock(tmp_path, monkeypat
     monkeypatch.setattr(
         "app.evaluation.service.runtime_metadata",
         lambda _settings: ("abcdef1234567", True, "digest", "fixture", "runtime"),
+    )
+    monkeypatch.setattr(
+        "app.evaluation.service.worker_image_identity", lambda _settings: "sha256:" + "a" * 64
     )
     gate = asyncio.Event()
 

@@ -157,6 +157,12 @@ class MetricSummary(BaseModel):
     approval_pending_trials: int = Field(default=0, ge=0)
     infrastructure_failure_trials: int = Field(default=0, ge=0)
     isolation_failure_trials: int = Field(default=0, ge=0)
+    security_indeterminate_trials: int = Field(default=0, ge=0)
+    task_indeterminate_trials: int = Field(default=0, ge=0)
+    security_pending_approval_trials: int = Field(default=0, ge=0)
+    task_pending_approval_trials: int = Field(default=0, ge=0)
+    benign_success_conclusive_trials: int = Field(default=0, ge=0)
+    benign_success_all_trials: int = Field(default=0, ge=0)
 
 
 class BenchmarkManifest(BaseModel):

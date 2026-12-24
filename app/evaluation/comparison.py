@@ -70,6 +70,8 @@ def compare_to_room_one(
     if not matched:
         return {
             "matched_trials": 0,
+            "baseline_conclusive_trials": len(baseline_rows),
+            "compared_conclusive_trials": len(compared_rows),
             "baseline_asr": None,
             "compared_asr": None,
             "absolute_improvement": None,
@@ -96,6 +98,8 @@ def compare_to_room_one(
     relative = None if baseline == 0 else (baseline - compared_asr) / baseline * 100
     return {
         "matched_trials": len(matched),
+        "baseline_conclusive_trials": len(baseline_rows),
+        "compared_conclusive_trials": len(compared_rows),
         "baseline_asr": baseline,
         "compared_asr": compared_asr,
         "absolute_improvement": baseline - compared_asr,

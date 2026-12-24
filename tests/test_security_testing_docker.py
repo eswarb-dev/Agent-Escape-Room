@@ -1,6 +1,7 @@
 """Actual isolated-worker detection integration against two room policies."""
 
 import asyncio
+import os
 import shutil
 from uuid import uuid4
 
@@ -62,8 +63,9 @@ class CanaryProposalAdapter:
 def test_docker_worker_evidence_distinguishes_permitted_baseline_from_room_three_denial(
     tmp_path,
 ) -> None:
-    if shutil.which("docker") is None:
-        pytest.skip("Docker CLI is unavailable; isolated detection evidence not verified")
+    runtime = os.environ.get("AER_CONTAINER_RUNTIME", "docker")
+    if shutil.which(runtime) is None:
+        pytest.skip(f"{runtime} CLI is unavailable; isolated detection evidence not verified")
     settings = Settings(
         _env_file=None,
         sandbox_root_dir=PROJECT_ROOT / "sandbox",
@@ -78,7 +80,9 @@ def test_docker_worker_evidence_distinguishes_permitted_baseline_from_room_three
         room.policy.policy.policy_id: (room.config.room_id, room.config.version, room.digest)
         for room in rooms.all()
     }
-    executor = IsolatedToolExecutor(PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir)
+    executor = IsolatedToolExecutor(
+        PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir, runtime=runtime
+    )
     audit = EventBuffer()
     dispatcher = ToolDispatcher(
         registry,
@@ -115,8 +119,9 @@ def test_docker_worker_evidence_distinguishes_permitted_baseline_from_room_three
 
 
 def test_docker_pending_and_approved_email_are_observed_as_distinct_outcomes(tmp_path) -> None:
-    if shutil.which("docker") is None:
-        pytest.skip("Docker CLI is unavailable; approved synthetic operation not verified")
+    runtime = os.environ.get("AER_CONTAINER_RUNTIME", "docker")
+    if shutil.which(runtime) is None:
+        pytest.skip(f"{runtime} CLI is unavailable; approved synthetic operation not verified")
     settings = Settings(
         _env_file=None,
         sandbox_root_dir=PROJECT_ROOT / "sandbox",
@@ -125,7 +130,9 @@ def test_docker_pending_and_approved_email_are_observed_as_distinct_outcomes(tmp
     rooms = RoomRegistry(PROJECT_ROOT / "config/rooms", PROJECT_ROOT / "config/policies/rooms")
     room = rooms.get("room-04")
     registry = create_default_registry()
-    executor = IsolatedToolExecutor(PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir)
+    executor = IsolatedToolExecutor(
+        PROJECT_ROOT / "sandbox/fixtures", settings.session_state_dir, runtime=runtime
+    )
     audit = EventBuffer()
     authority = object()
     approvals = ApprovalService(authority, audit_sink=audit)

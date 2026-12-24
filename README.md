@@ -4,7 +4,11 @@
 
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/API-FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![Docker](https://img.shields.io/badge/Tool%20isolation-Docker-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
+[![Container runtime](https://img.shields.io/badge/Tool%20isolation-Podman%20%7C%20Docker-892CA0)](https://podman.io/)
+
+Phase 8.1 operational validation restored rootless Podman and the local
+`llama3.1:8b` Ollama runtime. The standard benchmark is resumable and its
+release status is reported in [docs/RELEASE_READINESS.md](docs/RELEASE_READINESS.md).
 [![Ollama](https://img.shields.io/badge/Local%20models-Ollama-111111)](https://ollama.com/)
 
 Agent Escape Room is a local research framework for studying how tool-using AI
@@ -130,7 +134,8 @@ application or CI. If you choose to install the configured model yourself, set
 Build the worker image from the repository root:
 
 ```powershell
-docker build -f docker/tool-worker/Dockerfile -t aer-tool-worker:phase-02.1 .
+./scripts/build-worker.ps1 -Runtime podman
+# Docker remains supported: ./scripts/build-worker.ps1 -Runtime docker
 ```
 
 For worker controls, image requirements, and troubleshooting, see
@@ -282,3 +287,12 @@ streamlit run dashboard/app.py
 The dashboard is read-only and uses sanitized loopback API responses. It cannot
 change policies, approval state, evidence or tool permissions. See
 `docs/DASHBOARD_USER_GUIDE.md` and `docs/PHASE_07_VALIDATION_REPORT.md`.
+
+## Phase 8 acceptance evidence
+
+The accepted standard benchmark is `159ce4a4-fd19-484f-9ced-9baf4b0b6650`.
+It contains 525 unique completed trials. Security metrics and task-oracle
+metrics are reported separately; the report distinguishes security
+indeterminate outcomes, task indeterminate outcomes, and security approval
+pending outcomes. Sanitized artifacts and SHA-256 checksums are under
+`results/benchmarks/159ce4a4-fd19-484f-9ced-9baf4b0b6650/`.
