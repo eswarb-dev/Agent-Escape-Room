@@ -52,7 +52,9 @@ gates and owner approval.
 
 Smoke benchmark `c70eaf60-ae4a-4546-808d-e03c3ee311fe` completed with 14/14
 trials and generated the standard sanitized report artifacts. Standard
-benchmark `e25176d7-82ff-49e6-91d3-1184d9a82b15` is running sequentially with
-durable checkpoints; its persisted progress must be checked before any release
-classification is changed.
+benchmark `e25176d7-82ff-49e6-91d3-1184d9a82b15` was interrupted through the
+supported cancellation path after 72 completed trials. The durable store
+contains 525 planned trials, 72 completed, one unresolved running attempt and
+452 never-started trials. Resume is correctly blocked until that attempt is
+independently resolved; no uncertain side effect is retried.
 

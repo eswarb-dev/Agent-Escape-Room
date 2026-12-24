@@ -224,7 +224,14 @@ def main() -> int:
                 if manifest.status == BenchmarkStatus.RUNNING:
                     _control_path(benchmark_id, "cancel").touch()
                     store.request_cancellation(benchmark_id)
-                    status = "cancellation_requested"
+                    try:
+                        with ExecutionLock(benchmark_id, store.path.parent):
+                            store.finalize_from_outcomes(benchmark_id)
+                            status = "cancelled"
+                    except RuntimeError as exc:
+                        if str(exc) != "benchmark_already_running":
+                            raise
+                        status = "cancellation_requested"
                 else:
                     with ExecutionLock(benchmark_id, store.path.parent):
                         _control_path(benchmark_id, "cancel").touch()
