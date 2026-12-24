@@ -43,4 +43,3 @@ def test_compatibility_includes_runtime_fingerprint_and_worker_identity(
     assert values["runtime_fingerprint"]
     changed = manifest.model_copy(update={"runtime_fingerprint": "runtime-other"})
     assert changed.runtime_fingerprint != values["runtime_fingerprint"]
-

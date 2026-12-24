@@ -63,15 +63,15 @@ class ContainerRuntime:
             self._diagnostic_cache, self._diagnostic_at = result, time.monotonic()
             return result
         try:
-            result = subprocess.run(
+            process_result = subprocess.run(
                 [self.executable, "version", "--format", "{{.Client.Version}}"],
                 capture_output=True,
                 text=True,
                 timeout=5,
                 check=False,
             )
-            version = result.stdout.strip() or None
-            if result.returncode:
+            version = process_result.stdout.strip() or None
+            if process_result.returncode:
                 result = RuntimeDiagnostics(
                     self.requested,
                     self.kind,
