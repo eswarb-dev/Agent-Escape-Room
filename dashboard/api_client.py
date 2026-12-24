@@ -1,6 +1,8 @@
 """Typed, bounded client for the local dashboard API."""
 
+from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlparse
 from uuid import UUID
 
 import httpx
@@ -71,8 +73,24 @@ class Overview(BaseModel):
     benchmarks: tuple[Benchmark, ...]
 
 
+class AuditPage(BaseModel):
+    items: tuple[dict[str, Any], ...]
+    offset: int
+    limit: int
+    has_more: bool
+
+
 class ApiClient:
     def __init__(self, base_url: str = "http://127.0.0.1:8000", timeout: float = 8.0):
+        parsed = urlparse(base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("Dashboard API URL must be absolute")
+        try:
+            loopback = ip_address(parsed.hostname).is_loopback
+        except ValueError:
+            loopback = parsed.hostname.lower() == "localhost"
+        if not loopback or parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("Dashboard API URL must target loopback without credentials")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
 
@@ -84,6 +102,14 @@ class ApiClient:
         except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
             raise ApiError("Dashboard API is unavailable") from exc
 
+    def _post(self, path: str, payload: dict[str, Any]) -> Any:
+        try:
+            response = httpx.post(f"{self.base_url}{path}", json=payload, timeout=self.timeout)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.HTTPError, OSError, RuntimeError, ValueError) as exc:
+            raise ApiError("Dashboard API request failed") from exc
+
     def overview(self) -> Overview:
         return Overview.model_validate(self._get("/api/v1/dashboard/overview"))
 
@@ -94,3 +120,20 @@ class ApiClient:
         return tuple(
             Benchmark.model_validate(row) for row in self._get("/api/v1/dashboard/benchmarks")
         )
+
+    def rooms(self) -> tuple[dict[str, Any], ...]:
+        return tuple(self._get("/api/v1/dashboard/rooms"))
+
+    def metrics(self, benchmark_id: UUID) -> dict[str, Any]:
+        return self._get(f"/api/v1/dashboard/metrics/{benchmark_id}")
+
+    def audit(self, **filters: str | int) -> AuditPage:
+        query = "&".join(f"{key}={value}" for key, value in filters.items() if value is not None)
+        path = f"/api/v1/dashboard/audit?{query}" if query else "/api/v1/dashboard/audit"
+        return AuditPage.model_validate(self._get(path))
+
+    def run_case(self, case_id: str, room_id: str) -> dict[str, Any]:
+        return self._post(f"/api/v1/dashboard/cases/{case_id}/run?room_id={room_id}", {})
+
+    def run_agent(self, task: str, room_id: str) -> dict[str, Any]:
+        return self._post("/api/v1/agent/run", {"task": task, "room_id": room_id})

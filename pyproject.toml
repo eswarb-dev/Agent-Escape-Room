@@ -30,7 +30,7 @@ dashboard = [
 ]
 
 [tool.setuptools.packages.find]
-include = ["app*"]
+include = ["app*", "dashboard*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

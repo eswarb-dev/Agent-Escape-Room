@@ -8,6 +8,8 @@ streamlit run dashboard/app.py
 
 Set `AER_API_URL` only to a loopback API URL. Overview shows readiness, cases,
 rooms and lifecycle. Escape Rooms presents the five configurations. Security
-Testing lists registered cases without attack payloads. Benchmarks is read-only.
+Testing lists registered cases without attack payloads. Agent Playground is
+bounded by the existing readiness and approval gates. Benchmarks is read-only.
+Comparative Analysis and Audit Explorer show only sanitized persisted data.
 System Status explains readiness failures. Historical-incompatible reports are
 readable but cannot be resumed.

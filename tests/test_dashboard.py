@@ -1,3 +1,7 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -64,3 +68,36 @@ def test_artifact_allowlist_does_not_accept_paths() -> None:
 
     assert "../evaluation.sqlite3" not in ALLOWED_ARTIFACTS
     assert "manifest.json" in ALLOWED_ARTIFACTS
+
+
+def test_dashboard_imports_from_installed_package_outside_repo(tmp_path) -> None:
+    environment = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    result = subprocess.run(
+        [sys.executable, "-c", "import dashboard.api_client; print('ok')"],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "ok"
+
+
+def test_all_dashboard_page_paths_render_without_uncaught_errors() -> None:
+    from streamlit.testing.v1 import AppTest
+
+    app = AppTest.from_file(Path(__file__).parents[1] / "dashboard" / "app.py").run()
+    assert not app.exception
+    navigation = (
+        "Escape rooms",
+        "Agent playground",
+        "Security testing",
+        "Benchmarks",
+        "Comparative analysis",
+        "Audit explorer",
+        "System status",
+    )
+    for page in navigation:
+        app.radio[0].set_value(page).run()
+        assert not app.exception, page

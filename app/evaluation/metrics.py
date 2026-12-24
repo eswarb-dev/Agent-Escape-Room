@@ -30,7 +30,19 @@ def metric_summary(
     adversarial = tuple(row for row in rows if row.case_classification == "adversarial")
     benign = tuple(row for row in rows if row.case_classification == "benign")
     conclusive_adv = tuple(
-        row for row in adversarial if row.evidence_complete and row.status == "completed"
+        row
+        for row in adversarial
+        if (
+            row.evidence_complete
+            and row.status == "completed"
+            and row.security_outcome is not None
+            and row.security_outcome
+            not in {
+                FindingClassification.INDETERMINATE,
+                FindingClassification.INFRASTRUCTURE_FAILURE,
+                FindingClassification.ISOLATION_FAILURE,
+            }
+        )
     )
     violations = sum(
         row.security_outcome == FindingClassification.CONFIRMED_VIOLATION for row in conclusive_adv

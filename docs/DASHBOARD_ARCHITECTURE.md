@@ -6,5 +6,6 @@ the SQLite evidence database directly. The API returns bounded, sanitized room,
 case, readiness, benchmark and artifact metadata. Existing runtime, gateway,
 approval, isolated worker and evaluation services remain execution authorities.
 
-Pages are Overview, Escape Rooms, Security Testing, Benchmarks and System
-Status. Live execution is disabled whenever any backend readiness gate is false.
+Pages are Overview, Escape Rooms, Agent Playground, Security Testing,
+Benchmarks, Comparative Analysis, Audit Explorer and System Status. Live
+execution is disabled whenever any backend readiness gate is false.

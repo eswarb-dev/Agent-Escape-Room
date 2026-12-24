@@ -80,6 +80,13 @@ The initial Phase 3 implementation commit had pending operational checks; Phase 
   readiness/room/case/benchmark contracts, allowlisted artifact access and
   shared graphite workbench design tokens.
 
+### Phase 7.1 runtime integration
+
+- Completed all eight dashboard views, installed-package startup discovery,
+  readiness-gated agent/case execution, bounded artifact and audit APIs,
+  loopback URL validation, metric denominator harmonization and operational
+  Playwright screenshots.
+
 ## Phase 6 — Automated evaluation and benchmarking
 
 - Added typed benchmark plans, seeded eligible trial scheduling, observational
