@@ -45,9 +45,11 @@ Streamlit Agent API returned `ready`; each navigation view rendered without an
 exception; and Playwright captured sanitized loopback screenshots in
 `docs/screenshots/phase-07/`. The current deterministic suite passed **220
 tests** with Docker-only integration modules excluded. The earlier 222-test
-report included two additional Docker-dependent tests; those are reported
-separately and are not deterministic coverage. Ruff, formatting, mypy,
-project-local `.venv` `pip check` and whitespace validation passed.
+report was a mixed local total that included Docker-dependent modules and must
+not be presented as deterministic coverage; the CI deterministic baseline was
+214 before these six lifecycle tests were added. Docker-only tests remain a
+separate operational gate. Ruff, formatting, mypy, project-local `.venv`
+`pip check` and whitespace validation passed.
 
 ## Limitations and Phase 8 handoff
 
