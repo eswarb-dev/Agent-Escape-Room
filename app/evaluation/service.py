@@ -1,10 +1,6 @@
 """Application-owned benchmark lifecycle controls for the dashboard API."""
 
 import asyncio
-import hashlib
-import json
-import subprocess
-import urllib.request
 from collections.abc import Sequence
 from pathlib import Path
 from uuid import UUID
@@ -12,10 +8,8 @@ from uuid import UUID
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.config import get_settings
 from app.detection.engine import DetectionResultStore
 from app.evaluation.contracts import (
-    EVALUATION_VERSION,
     BenchmarkManifest,
     BenchmarkPlan,
     BenchmarkProfile,
@@ -23,6 +17,7 @@ from app.evaluation.contracts import (
     TrialSpec,
 )
 from app.evaluation.evidence_store import EvaluationEvidenceStore
+from app.evaluation.lifecycle import ExecutionLock, compatibility_values, runtime_metadata
 from app.evaluation.planner import EvaluationPlanner
 from app.evaluation.runner import EvaluationRunner
 from app.security_testing.catalog import SecurityCaseCatalogService
@@ -44,63 +39,14 @@ class BenchmarkLifecycleService:
     def __init__(self, app: FastAPI) -> None:
         self.app = app
         self.tasks: dict[UUID, asyncio.Task[None]] = {}
+        self.locks: dict[UUID, ExecutionLock] = {}
 
     @classmethod
     def for_app(cls, app: FastAPI) -> "BenchmarkLifecycleService":
         return cls._instances.setdefault(id(app), cls(app))
 
-    @staticmethod
-    def _control_path(benchmark_id: UUID, suffix: str) -> Path:
-        return get_settings().results_dir / "benchmarks" / f"{benchmark_id}.{suffix}"
-
-    @staticmethod
-    def _fingerprint() -> tuple[str, bool, str | None, str]:
-        settings = get_settings()
-        source = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        clean = not subprocess.check_output(["git", "status", "--porcelain"], text=True).strip()
-        digest = None
-        try:
-            with urllib.request.urlopen(
-                f"{settings.ollama_base_url}/api/tags", timeout=5
-            ) as response:
-                payload = json.load(response)
-            digest = next(
-                (
-                    item.get("digest")
-                    for item in payload.get("models", [])
-                    if item.get("name") == settings.model_id
-                ),
-                None,
-            )
-        except (OSError, ValueError):
-            pass
-        fingerprint = hashlib.sha256(
-            json.dumps(
-                {
-                    "model_id": settings.model_id,
-                    "tool_timeout": settings.tool_execution_timeout_seconds,
-                    "agent_timeout": settings.agent_execution_timeout_seconds,
-                    "policy_file": str(settings.policy_file),
-                },
-                sort_keys=True,
-            ).encode()
-        ).hexdigest()
-        return source, clean, digest, fingerprint
-
-    def _compatibility_values(self, manifest: BenchmarkManifest) -> dict[str, str]:
-        _, _, digest, fingerprint = self._fingerprint()
-        if digest is None:
-            raise ValueError("model_digest_unavailable")
-        return {
-            "model_id": self.app.state.settings.model_id,
-            "model_digest": digest,
-            "catalog_version": manifest.catalog_version,
-            "evaluation_version": EVALUATION_VERSION,
-            "task_oracle_version": manifest.task_oracle_version,
-            "fixture_profile": manifest.fixture_profile,
-            "fixture_digest": manifest.fixture_digest,
-            "runtime_fingerprint": fingerprint,
-        }
+    def _control_path(self, benchmark_id: UUID, suffix: str) -> Path:
+        return Path(self.app.state.settings.results_dir) / "benchmarks" / f"{benchmark_id}.{suffix}"
 
     async def launch(self, payload: LaunchRequest) -> UUID:
         plan = BenchmarkPlan(
@@ -112,7 +58,9 @@ class BenchmarkLifecycleService:
         )
         trials = EvaluationPlanner().plan(plan)
         benchmark_id = trials[0].benchmark_id
-        source, clean, model_digest, fingerprint = self._fingerprint()
+        source, clean, model_digest, fixture_digest, fingerprint = runtime_metadata(
+            self.app.state.settings
+        )
         catalog = SecurityCaseCatalogService()
         settings = self.app.state.settings
         store = EvaluationEvidenceStore(settings.results_dir / "benchmarks" / "evaluation.sqlite3")
@@ -125,17 +73,19 @@ class BenchmarkLifecycleService:
             model_digest=model_digest,
             catalog_version=catalog.catalog.catalog_version,
             plan=plan,
-            fixture_digest=hashlib.sha256(
-                (
-                    Path(__file__).parents[2] / "config" / "security_cases" / "catalog.yaml"
-                ).read_bytes()
-            ).hexdigest(),
+            fixture_digest=fixture_digest,
             runtime_fingerprint=fingerprint,
         )
+        lock = ExecutionLock(benchmark_id, settings.results_dir / "benchmarks").acquire()
+        self.locks[benchmark_id] = lock
         try:
             store.record_manifest(manifest)
             store.record_plan(benchmark_id, trials)
             store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
+        except Exception:
+            self.locks.pop(benchmark_id, None)
+            lock.release()
+            raise
         finally:
             store.close()
         self.tasks[benchmark_id] = asyncio.create_task(
@@ -147,16 +97,31 @@ class BenchmarkLifecycleService:
         store = EvaluationEvidenceStore(
             self.app.state.settings.results_dir / "benchmarks" / "evaluation.sqlite3"
         )
+        lock: ExecutionLock | None = None
         try:
             manifest = store.get_manifest(benchmark_id)
-            store.assert_compatible(benchmark_id, self._compatibility_values(manifest))
+            lock = ExecutionLock(
+                benchmark_id, self.app.state.settings.results_dir / "benchmarks"
+            ).acquire()
+            self.locks[benchmark_id] = lock
+            store.assert_compatible(
+                benchmark_id, compatibility_values(manifest, self.app.state.settings)
+            )
+            unresolved = store.unresolved_trial_ids(benchmark_id)
             remaining_ids = store.never_started_trial_ids(benchmark_id)
+            if unresolved - remaining_ids:
+                raise ValueError("resume_refuses_unresolved_attempts")
             trials = tuple(
                 row for row in store.get_planned(benchmark_id) if row.trial_id in remaining_ids
             )
             if not trials:
                 raise ValueError("no_eligible_trials")
             store.transition_benchmark(benchmark_id, BenchmarkStatus.RUNNING)
+        except Exception:
+            if lock is not None:
+                self.locks.pop(benchmark_id, None)
+                lock.release()
+            raise
         finally:
             store.close()
         self.tasks[benchmark_id] = asyncio.create_task(
@@ -172,7 +137,15 @@ class BenchmarkLifecycleService:
             if manifest.status in {BenchmarkStatus.COMPLETED, BenchmarkStatus.CANCELLED}:
                 raise ValueError("benchmark_terminal_state")
             self._control_path(benchmark_id, "cancel").touch()
-            store.request_cancellation(benchmark_id)
+            if benchmark_id in self.tasks:
+                store.request_cancellation(benchmark_id)
+            else:
+                with ExecutionLock(
+                    benchmark_id, self.app.state.settings.results_dir / "benchmarks"
+                ):
+                    store.transition_benchmark(
+                        benchmark_id, BenchmarkStatus.CANCELLED, "operator_cancel_finalized"
+                    )
         finally:
             store.close()
 
@@ -208,3 +181,6 @@ class BenchmarkLifecycleService:
         finally:
             store.close()
             self.tasks.pop(benchmark_id, None)
+            lock = self.locks.pop(benchmark_id, None)
+            if lock is not None:
+                lock.release()

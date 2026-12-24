@@ -43,11 +43,11 @@ Streamlit processes; no unavailable infrastructure is represented as ready.
 Operational validation on 2026-12-24: FastAPI `/health` returned HTTP 200; the
 Streamlit Agent API returned `ready`; each navigation view rendered without an
 exception; and Playwright captured sanitized loopback screenshots in
-`docs/screenshots/phase-07/`. The complete project suite passed **222 tests**,
-including four live Docker worker tests. Ruff, formatting, mypy and whitespace
-validation passed. `pip check` remains non-clean only because unrelated global
-packages predate this project; no project source dependency was changed to hide
-those conflicts.
+`docs/screenshots/phase-07/`. The current deterministic suite passed **220
+tests** with Docker-only integration modules excluded. The earlier 222-test
+report included two additional Docker-dependent tests; those are reported
+separately and are not deterministic coverage. Ruff, formatting, mypy,
+project-local `.venv` `pip check` and whitespace validation passed.
 
 ## Limitations and Phase 8 handoff
 
@@ -73,4 +73,7 @@ eight views rendered through the local Agent API without exceptions.
 The bounded audit endpoint now retains only the last 1,000 streamed records
 instead of calling unbounded `readlines()`. Trial outcomes receive the manifest
 runtime fingerprint, so compatible persisted outcomes can reach the comparison
-engine with complete identity metadata.
+engine with complete identity metadata. Six lifecycle integration tests cover
+fresh launch, shared CLI/dashboard compatibility, changed configuration,
+concurrent resume locking, unresolved attempts, active cancellation and idle
+cancellation finalization.
